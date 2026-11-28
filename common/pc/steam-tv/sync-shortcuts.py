@@ -94,7 +94,7 @@ def sync_steam_input(path, apps):
     """
     try:
         with open(path, encoding="utf-8") as f:
-            data = vdf.loads(f.read(), mapper=vdf.VDFDict)
+            data = vdf.loads(f.read(), mapper=vdf.VDFDict, merge_duplicate_keys=False)
     except FileNotFoundError:
         return
     store = data.setdefault("UserLocalConfigStore", vdf.VDFDict())
@@ -170,7 +170,7 @@ def sync_layouts(config_dir, apps, controller_types, layouts, steam_root):
         path = os.path.join(config_dir, f"configset_controller_{controller_type}.vdf")
         try:
             with open(path, encoding="utf-8") as f:
-                data = vdf.loads(f.read(), mapper=vdf.VDFDict)
+                data = vdf.loads(f.read(), mapper=vdf.VDFDict, merge_duplicate_keys=False)
         except FileNotFoundError:
             data = vdf.VDFDict()
         entries = data.setdefault("controller_config", vdf.VDFDict())

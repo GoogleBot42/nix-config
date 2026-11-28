@@ -82,7 +82,8 @@ let
     shortcuts = shortcutEntries;
     remove = cfg.removeShortcuts;
     controllerTypes = cfg.controllerTypes;
-    desktopLayouts = lib.mapAttrs (_: toString) cfg.desktopLayouts;
+    # interpolation, not toString: the files must be in the closure
+    desktopLayouts = lib.mapAttrs (_: path: "${path}") cfg.desktopLayouts;
   });
 
   syncShortcuts = pkgs.writers.writePython3Bin "steam-tv-sync-shortcuts"
