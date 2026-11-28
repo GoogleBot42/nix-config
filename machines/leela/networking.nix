@@ -75,6 +75,7 @@ let
   cellVlanIf = "vlan-cell";
   adminIf = "vlan-admin";
   piaIf = "vlan-pia";
+  guestIf = "vlan-guest";
 
   # Local DNS domain; every LAN name is <host>.<lanDomain>.
   lanDomain = "lan";
@@ -144,6 +145,27 @@ let
     poolOffset = 100;
     poolSize = 150;
   };
+
+  # Guest VLAN (the Planet Express Lobby SSID): Internet only. Guests reach
+  # the router for DHCP, DNS and ping and nothing else, no other VLAN at all,
+  # and no private or carrier address through the WANs (the cable modem's
+  # management page and the cell modem's NAT side sit behind them). Leases
+  # are short because guests come and go. Client-to-client isolation on the
+  # SSID itself is the access points' job (controller setting).
+  guest = {
+    vlanId = 17;
+    router = "192.168.17.1";
+    prefixLength = 24;
+    netmask = "255.255.255.0";
+    poolStart = "192.168.17.100";
+    poolEnd = "192.168.17.249";
+    leaseTime = "2h";
+  };
+  guestCidr = "${guest.router}/${toString guest.prefixLength}";
+  # Addresses a guest must never be forwarded to through a WAN interface:
+  # RFC 1918, the CGNAT range (the cell modem's tunnel side), link-local.
+  nonPublicCidrs = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "100.64.0.0/10" "169.254.0.0/16" ];
+
   # The bridge between this host and the VPN container. The host is only a
   # bootstrap proxy on it (PIA's API, before the tunnel exists); it must
   # never forward for it.
@@ -189,13 +211,16 @@ let
   dotPort = 5335;
   upstreamDns = [ "127.0.0.1#${toString dotPort}" ];
 
+  # The networks whose clients may reach the router itself (DHCP, DNS, SSH,
+  # metrics). The guest VLAN is deliberately not one of them: it gets DHCP,
+  # DNS and ping by explicit rule and nothing else.
   lanIfs = [ mainIf iotIf managementIf adminIf ];
   # Every interface the Internet is reached through: masquerade, MSS clamping
   # and the forward policy treat them alike.
   wanIfs = [ wan cellTunnelIf ];
   # The modem itself needs egress on the cable WAN (eSIM provisioning,
   # UniFi Mobility, firmware) when its cellular side is not up yet.
-  internetCidrs = [ mainCidr cellCidr adminCidr ];
+  internetCidrs = [ mainCidr cellCidr adminCidr guestCidr ];
 
   mkDhcpRange = { tag, start, end, netmask, leaseTime ? "12h" }:
     "set:${tag},${start},${end},${netmask},${leaseTime}";
@@ -278,11 +303,11 @@ in
   # This machine replaces the OpenWrt APU2 gateway. The network policy is
   # intentionally unchanged; only the hardware shape and port roles move:
   #   RJ-45 right (wan): WAN DHCP
-  #   RJ-45 (trunk): tagged VLAN trunk for main/iot/management/cell/admin/pia
+  #   RJ-45 (trunk): tagged VLAN trunk for main/iot/management/cell/admin/pia/guest
   #   remaining RJ-45 and both SFP+ cages (lan1..lan3): untagged/native main LAN
   #   lan3: untagged cell VLAN for the 5G modem (bridged with the trunk's VLAN 14)
-  # The cellular backup (cell VLAN + GRE tunnel, failover in wan-failover.nix)
-  # and the PIA VLAN are the additions to that policy.
+  # The cellular backup (cell VLAN + GRE tunnel, failover in wan-failover.nix),
+  # the admin, PIA and guest VLANs are the additions to that policy.
 
   # The resolver behind dnsmasq: DNS over TLS to public resolvers, listening
   # on loopback only. Its own traffic follows the default route, so it fails
@@ -398,6 +423,14 @@ in
         vlanConfig.Id = admin.vlanId;
       };
 
+      "20-${guestIf}" = {
+        netdevConfig = {
+          Kind = "vlan";
+          Name = guestIf;
+        };
+        vlanConfig.Id = guest.vlanId;
+      };
+
       "30-${cellTunnelIf}" = {
         netdevConfig = {
           Kind = "gre";
@@ -454,7 +487,7 @@ in
       "20-lan-trunk" = {
         matchConfig.Name = lanTrunk;
         networkConfig = {
-          VLAN = [ "vlan-main-trunk" iotIf managementIf cellVlanIf adminIf ];
+          VLAN = [ "vlan-main-trunk" iotIf managementIf cellVlanIf adminIf guestIf ];
           LinkLocalAddressing = "no";
         };
         linkConfig.RequiredForOnline = "no";
@@ -550,6 +583,18 @@ in
         linkConfig.RequiredForOnline = "no";
       };
 
+      # IPv4-only like the other VLANs: with no router advertisement there is
+      # no IPv6 path for a guest to route around the forward policy.
+      "40-${guestIf}" = {
+        matchConfig.Name = guestIf;
+        address = [ guestCidr ];
+        networkConfig = {
+          ConfigureWithoutCarrier = true;
+          LinkLocalAddressing = "no";
+        };
+        linkConfig.RequiredForOnline = "no";
+      };
+
       "50-${cellTunnelIf}" = {
         matchConfig.Name = cellTunnelIf;
         address = [ "${cellTunnel.local}/31" ];
@@ -596,7 +641,7 @@ in
   services.dnsmasq = {
     enable = true;
     settings = {
-      interface = lanIfs ++ [ cellIf ];
+      interface = lanIfs ++ [ cellIf guestIf ];
       except-interface = wanIfs;
       bind-dynamic = true;
       domain-needed = true;
@@ -634,6 +679,7 @@ in
         # One address: the GRE tunnel's outer endpoint must not move.
         (mkDhcpRange { tag = "cell"; start = cell.modem; end = cell.modem; netmask = cell.netmask; })
         (mkDhcpRange { tag = "admin"; start = admin.poolStart; end = admin.poolEnd; netmask = admin.netmask; })
+        (mkDhcpRange { tag = "guest"; start = guest.poolStart; end = guest.poolEnd; netmask = guest.netmask; inherit (guest) leaseTime; })
       ];
 
       dhcp-option = [
@@ -650,6 +696,8 @@ in
         (mkDhcpOption "cell" "dns-server" cell.router)
         (mkDhcpOption "admin" "router" admin.router)
         (mkDhcpOption "admin" "dns-server" admin.router)
+        (mkDhcpOption "guest" "router" guest.router)
+        (mkDhcpOption "guest" "dns-server" guest.router)
         # UniFi vendor option: sub-option 1 (length 4) = controller IPv4.
         "tag:cell,43,01:04:${ipToHex unifiController}"
       ];
@@ -682,6 +730,12 @@ in
         elements = ${nftStringSet wanIfs}
       }
 
+      set non_public4 {
+        type ipv4_addr
+        flags interval
+        elements = ${nftSet nonPublicCidrs}
+      }
+
       chain input {
         type filter hook input priority filter; policy drop;
 
@@ -705,6 +759,12 @@ in
         # address like any other: only the VPN container may use it (below).
         iifname @lan_ifaces tcp dport ${toString vpnProxyPort} reject
         iifname @lan_ifaces accept
+
+        # Guests get an address, a resolver and ping from the router, nothing
+        # else: no SSH, no metrics, no proxy.
+        iifname "${guestIf}" udp dport { 53, 67 } accept
+        iifname "${guestIf}" tcp dport 53 accept
+        iifname "${guestIf}" ip protocol icmp icmp type echo-request accept
 
         # The cellular modem is a vendor appliance, not a LAN client: DHCP,
         # DNS, ping and the GRE tunnel from its fixed address, nothing else.
@@ -758,6 +818,13 @@ in
         # future rule explicitly grants egress. Which WAN carries it is decided
         # by routing (the failover watchdog), not here.
         iifname ${nftStringSet [ mainIf adminIf ]} oifname @wan_ifaces accept
+
+        # Guests reach the public Internet and nothing else. The WAN side has
+        # private addresses of its own (the cable modem's management page,
+        # the cell modem's NAT inside the tunnel), so those are dropped
+        # before the WAN accept; no other VLAN is ever an output for them.
+        iifname "${guestIf}" oifname @wan_ifaces ip daddr @non_public4 drop
+        iifname "${guestIf}" oifname @wan_ifaces accept
 
         # The admin VLAN may open connections to any other VLAN by address.
         # Only replies flow back (conntrack); nothing initiates towards it.
@@ -824,7 +891,7 @@ in
   # this one survives firewall reloads.
   systemd.services.nftables-fastpath =
     let
-      fastpathIfs = lanIfs ++ [ cellIf wan ];
+      fastpathIfs = lanIfs ++ [ cellIf guestIf wan ];
       ruleset = pkgs.writeText "fastpath.nft" ''
         table inet fastpath {
           set fastpath_ifaces {
@@ -862,7 +929,7 @@ in
 
   assertions = [
     {
-      assertion = builtins.length (lib.unique [ 2 4 5 cell.vlanId admin.vlanId pia.vlanId ]) == 6;
+      assertion = builtins.length (lib.unique [ 2 4 5 cell.vlanId admin.vlanId pia.vlanId guest.vlanId ]) == 7;
       message = "VLAN ids must be distinct.";
     }
     {

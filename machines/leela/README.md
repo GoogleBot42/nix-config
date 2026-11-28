@@ -82,7 +82,7 @@ as you face the sockets):
 | RJ-45 middle | `e8:f6:d7:00:11:19` | `lan2`, untagged main LAN |
 | RJ-45 right | `e8:f6:d7:00:11:1a` | `lan3`, untagged cell VLAN: the 5G modem through its PoE injector |
 | SFP+ left (10GBASE-T module, latch jammed) | `e8:f6:d7:00:11:1b` | `wan`, DHCP from the modem |
-| SFP+ right (passive DAC to the Omada's SFP+ port 9) | `e8:f6:d7:00:11:1c` | `trunk`, tagged VLANs 2/4/5/14/15/16 to the switch |
+| SFP+ right (passive DAC to the Omada's SFP+ port 9) | `e8:f6:d7:00:11:1c` | `trunk`, tagged VLANs 2/4/5/14/15/16/17 to the switch |
 
 The SFP+ cages work on the in-tree driver (phylink in-band, Lynx 10G PCS)
 once the DTS declares their TX-disable lines active-low: on this board the
