@@ -111,13 +111,15 @@ Blocked forwarding:
 - Private, CGNAT and link-local destinations through either WAN interface
   (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `169.254/16`) from every
   source except `vlan-admin`, dropped before any WAN accept. The WANs lead to
-  private addresses of their own (the cable modem's management page at
-  `192.168.100.1`, the cell modem's NAT side inside the tunnel, whatever the
+  private addresses of their own (the cable gateway's management page at
+  `10.0.0.1`, the cell modem's NAT side inside the tunnel, whatever the
   ISP exposes upstream), and "Internet access" does not include them. The
   admin VLAN is the one network allowed there, consistent with its role.
-  Reaching the cable modem's page from the admin VLAN additionally needs an
-  on-link route to `192.168.100.1` on `wan`, which this configuration does
-  not have; without it the ISP's gateway swallows the packet.
+  The cable gateway's own addresses, `10.0.0.1` (its web page) and
+  `192.168.100.1` (the cable-modem side, ping only), are outside the WAN
+  subnet, so `wan` carries an on-link host route for each; without those
+  routes the ISP's gateway swallows the packets. Both answer the router's
+  public WAN address, so admin traffic to them is masqueraded like any other.
 - New IoT-to-WAN and management-to-WAN traffic.
 - IoT-to-main, IoT-to-management, management-to-main, and management-to-IoT
   traffic unless a future explicit rule is added.

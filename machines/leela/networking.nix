@@ -274,12 +274,28 @@ let
     { macs = [ "90:70:69:EA:6F:70" ]; hostname = "luxel-ea6f70"; addresses = [ "192.168.0.142" ]; }
   ];
 
+  # The cable gateway's own addresses: a Vantiva (Technicolor) XB-class unit
+  # in bridge mode, whose web page is 10.0.0.1 and whose cable-modem side is
+  # 192.168.100.1 (ping only). Both are neighbours on the WAN link (they
+  # answer ARP there) but outside the WAN subnet, so without an on-link route
+  # the router would hand packets for them to the ISP's gateway, which
+  # swallows them. Both answer the router's public WAN address directly, so
+  # the ordinary masquerade is enough for the admin VLAN to reach them; every
+  # other VLAN is kept out by the non-public drop.
+  cableModemAddresses = [ "10.0.0.1" "192.168.100.1" ];
+
   # DHCP/RA settings for whichever interface carries the WAN address.
   wanAddressing = {
     networkConfig = {
       DHCP = "yes";
       IPv6AcceptRA = true;
     };
+    routes = map
+      (address: {
+        Destination = "${address}/32";
+        Scope = "link";
+      })
+      cableModemAddresses;
     # Same client identity the APU2's udhcpc presented (MAC-based client
     # id, broadcast flag, no hostname) so the ISP sees the same client.
     # On the bench the hostname is sent so leela.lan resolves on the live
