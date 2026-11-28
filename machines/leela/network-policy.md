@@ -4,7 +4,8 @@
 the edge router for three local networks plus one WAN uplink and a cellular
 backup uplink. The policy was cross-checked against the OpenWrt APU2 backup
 from 2026-07-21; the cellular backup ([CELL-BACKUP.md](./CELL-BACKUP.md)),
-the admin VLAN, the PIA VLAN and the guest VLAN are the additions to it.
+the admin VLAN, the PIA VLAN and the isolated VLANs (guest, work) are the
+additions to it.
 
 ## Interfaces and networks
 
@@ -17,7 +18,8 @@ the admin VLAN, the PIA VLAN and the guest VLAN are the additions to it.
 | Cell | `vlan-cell` | `192.168.14.1/24` | `192.168.14.1` | `192.168.14.2` only | VLAN 14 on the trunk. Home of the UniFi 5G Backup modem; one DHCP address so the GRE endpoint is fixed. IPv4-only. |
 | Admin | `vlan-admin` | `192.168.15.1/24` | `192.168.15.1` | `192.168.15.100`-`192.168.15.249` | VLAN 15 on the trunk; the Infosphere SSID. May open connections to every other VLAN by address. IPv4-only. |
 | PIA | `vlan-pia` | `192.168.16.1/24` | none (`192.168.16.1` is the VPN container) | `192.168.16.100`-`192.168.16.249` | VLAN 16 on the trunk; the Panama Wormhole SSID. Not an interface of the router: it lives inside the PIA VPN container, which is its only gateway. Everything goes through the PIA tunnel; nothing reaches the LANs. IPv4-only. |
-| Guest | `vlan-guest` | `192.168.17.1/24` | `192.168.17.1` | `192.168.17.100`-`192.168.17.249` (2 h leases) | VLAN 17 on the trunk; the Planet Express Lobby SSID. Public Internet only: DHCP, DNS and ping from the router, no other VLAN. IPv4-only. |
+| Guest | `vlan-guest` | `192.168.17.1/24` | `192.168.17.1` | `192.168.17.100`-`192.168.17.249` (2 h leases) | VLAN 17 on the trunk; the Planet Express Lobby SSID. Isolated: public Internet only, DHCP, DNS and ping from the router, no other VLAN. IPv4-only. |
+| Work | `vlan-work` | `192.168.18.1/24` | `192.168.18.1` | `192.168.18.100`-`192.168.18.249` | VLAN 18 on the trunk; the Central Bureaucracy SSID. Isolated exactly like guest; work devices may see each other (no client isolation on the SSID). IPv4-only. |
 | VPN bridge | `br-vpn` | `10.100.0.1/24` | `10.100.0.1` | n/a | Host side of the PIA VPN container (`10.100.0.2`). Never forwarded. |
 | Cell tunnel | `gre-cell` | `100.127.125.128/31` | `100.127.125.129` | n/a | GRE to the modem (`192.168.14.1` ↔ `192.168.14.2`), MTU 1400. Carries the default route only while failed over. |
 
@@ -46,9 +48,10 @@ Allowed to the router:
   networks.
 - From `vlan-cell`: DHCP, DNS, ICMP, and GRE from the modem's fixed address.
   The modem is a vendor appliance and gets nothing else (no SSH, no metrics).
-- From `vlan-guest`: DHCP, DNS and ICMP echo only. Guests are strangers; the
-  router offers them no SSH, no metrics and no proxy. `vlan-guest` is not in
-  `lan_ifaces`, so the general LAN accept never applies to it.
+- From the isolated VLANs (`vlan-guest`, `vlan-work`): DHCP, DNS and ICMP
+  echo only. Their clients are strangers or someone else's property; the
+  router offers them no SSH, no metrics and no proxy. They are not in
+  `lan_ifaces`, so the general LAN accept never applies to them.
 - From `gre-cell`: ICMP echo and the error types PMTU needs. The router is a
   NAT client inside the tunnel, so nothing initiates towards it.
 - From `br-vpn`: TCP 8888 (tinyproxy) from the VPN container's address only,
@@ -85,8 +88,8 @@ this is what keeps TCP working at MTU 1400).
 Allowed forwarding:
 
 - Established/related return traffic.
-- New traffic from `br-main`, `vlan-admin` or `vlan-guest` to either WAN
-  interface (`wan` or `gre-cell`). Which one carries it is a routing decision
+- New traffic from `br-main`, `vlan-admin` or an isolated VLAN (`vlan-guest`,
+  `vlan-work`) to either WAN interface (`wan` or `gre-cell`). Which one carries it is a routing decision
   made by the failover watchdog, not a firewall one. For every source but
   `vlan-admin` this means the public Internet only: see the non-public drop
   under blocked forwarding.
@@ -123,10 +126,12 @@ Blocked forwarding:
 - New IoT-to-WAN and management-to-WAN traffic.
 - IoT-to-main, IoT-to-management, management-to-main, and management-to-IoT
   traffic unless a future explicit rule is added.
-- Guest traffic to any VLAN, in either direction; the admin VLAN does not
-  reach the guest VLAN either, there is nothing there to administer.
-  Isolation between guests on the same SSID is not a router matter: it is
-  the access points' client isolation setting in the UniFi controller.
+- Traffic between an isolated VLAN (`vlan-guest`, `vlan-work`) and any other
+  VLAN, in either direction; the admin VLAN does not reach them either,
+  there is nothing there to administer. Whether clients on the same isolated
+  VLAN see each other is not a router matter: it is the access points'
+  client isolation setting in the UniFi controller, on for the guest SSID
+  and off for the work SSID.
 - All other new WAN-to-LAN traffic.
 
 The OpenWrt config also carried `Allow-IPSec-ESP` and `Allow-ISAKMP` WAN→LAN
@@ -146,7 +151,7 @@ is only added to the flowtable by a chain that runs after the `forward`
 chain, on a packet in `established` state, so nothing the policy denies is
 ever fast-pathed, and conntrack keeps tracking the connection (FIN/RST
 always take the full path). The flowtable covers `br-main`, the IoT,
-management, admin, guest and cell VLANs and `wan`, so it serves LAN-to-WAN
+management, admin, guest, work and cell VLANs and `wan`, so it serves LAN-to-WAN
 NAT traffic and admin-to-other-VLAN traffic alike. `gre-cell` is deliberately
 not in it, so traffic on the cell backup keeps the full path and its MTU
 handling. Rules that need to see every packet of a connection (per-packet
@@ -202,7 +207,7 @@ surface. The PIA VLAN has none either (the tunnel carries only IPv4).
 
 The IPv4 NAT table masquerades only packets leaving through `wan` or
 `gre-cell` whose source is in `internetCidrs`: the main LAN, the admin VLAN,
-the guest VLAN and the cell VLAN (for the modem's own egress). Inside the tunnel the modem NATs again to the
+the isolated VLANs and the cell VLAN (for the modem's own egress). Inside the tunnel the modem NATs again to the
 carrier address, so the backup path is double NAT behind CGNAT.
 
 ## Failover
@@ -230,8 +235,8 @@ ISP sees TCP 853 to those four addresses and no query content.
 systemd-resolved is disabled on this machine and DHCP-learned ISP resolvers
 are deliberately not used. Main-LAN clients receive
 the router as their resolver over DHCPv4 and RDNSS; IoT and management receive
-no resolver at all. Guests receive the router as resolver too; dnsmasq answers
-`.lan` names for every attached subnet, so a guest can learn a LAN host's
-address by name, but cannot reach it. The cell VLAN receives the router as resolver plus DHCP
+no resolver at all. The isolated VLANs receive the router as resolver too;
+dnsmasq answers `.lan` names for every attached subnet, so a guest or work
+client can learn a LAN host's address by name, but cannot reach it. The cell VLAN receives the router as resolver plus DHCP
 option 43 and the name `unifi`, both pointing at the UniFi controller on s0,
 because the modem cannot discover a controller on another VLAN by itself.

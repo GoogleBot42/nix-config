@@ -75,7 +75,6 @@ let
   cellVlanIf = "vlan-cell";
   adminIf = "vlan-admin";
   piaIf = "vlan-pia";
-  guestIf = "vlan-guest";
 
   # Local DNS domain; every LAN name is <host>.<lanDomain>.
   lanDomain = "lan";
@@ -146,21 +145,40 @@ let
     poolSize = 150;
   };
 
-  # Guest VLAN (the Planet Express Lobby SSID): Internet only. Guests reach
-  # the router for DHCP, DNS and ping and nothing else, and no other VLAN at
-  # all. Leases are short because guests come and go. Client-to-client
-  # isolation on the SSID itself is the access points' job (controller
-  # setting).
-  guest = {
-    vlanId = 17;
-    router = "192.168.17.1";
-    prefixLength = 24;
-    netmask = "255.255.255.0";
-    poolStart = "192.168.17.100";
-    poolEnd = "192.168.17.249";
-    leaseTime = "2h";
+  # Isolated VLANs: the public Internet and nothing else. Their clients reach
+  # the router for DHCP, DNS and ping only, and no other VLAN at all; nothing
+  # initiates towards them. Whether clients on the same VLAN may see each
+  # other is the access points' client-isolation setting, not the router's.
+  # Keyed by dnsmasq tag; every entry gets its interface, addressing, DHCP
+  # and firewall treatment from the one definition below.
+  #   guest: the Planet Express Lobby SSID; short leases, guests come and go.
+  #   work:  the Central Bureaucracy SSID; work devices that must not see the
+  #          home LAN (nor it them).
+  isolatedVlans = {
+    guest = {
+      interface = "vlan-guest";
+      vlanId = 17;
+      router = "192.168.17.1";
+      prefixLength = 24;
+      netmask = "255.255.255.0";
+      poolStart = "192.168.17.100";
+      poolEnd = "192.168.17.249";
+      leaseTime = "2h";
+    };
+    work = {
+      interface = "vlan-work";
+      vlanId = 18;
+      router = "192.168.18.1";
+      prefixLength = 24;
+      netmask = "255.255.255.0";
+      poolStart = "192.168.18.100";
+      poolEnd = "192.168.18.249";
+      leaseTime = "12h";
+    };
   };
-  guestCidr = "${guest.router}/${toString guest.prefixLength}";
+  isolatedList = lib.attrValues isolatedVlans;
+  isolatedIfs = map (v: v.interface) isolatedList;
+  isolatedCidrs = map (v: "${v.router}/${toString v.prefixLength}") isolatedList;
   # Addresses that are never on the public Internet, yet sit behind the WAN
   # interfaces: the cable modem's management page, the cell modem's NAT side
   # inside the tunnel, whatever the ISP exposes upstream. Nothing but the
@@ -213,15 +231,15 @@ let
   upstreamDns = [ "127.0.0.1#${toString dotPort}" ];
 
   # The networks whose clients may reach the router itself (DHCP, DNS, SSH,
-  # metrics). The guest VLAN is deliberately not one of them: it gets DHCP,
-  # DNS and ping by explicit rule and nothing else.
+  # metrics). The isolated VLANs are deliberately not among them: they get
+  # DHCP, DNS and ping by explicit rule and nothing else.
   lanIfs = [ mainIf iotIf managementIf adminIf ];
   # Every interface the Internet is reached through: masquerade, MSS clamping
   # and the forward policy treat them alike.
   wanIfs = [ wan cellTunnelIf ];
   # The modem itself needs egress on the cable WAN (eSIM provisioning,
   # UniFi Mobility, firmware) when its cellular side is not up yet.
-  internetCidrs = [ mainCidr cellCidr adminCidr guestCidr ];
+  internetCidrs = [ mainCidr cellCidr adminCidr ] ++ isolatedCidrs;
 
   mkDhcpRange = { tag, start, end, netmask, leaseTime ? "12h" }:
     "set:${tag},${start},${end},${netmask},${leaseTime}";
@@ -320,11 +338,12 @@ in
   # This machine replaces the OpenWrt APU2 gateway. The network policy is
   # intentionally unchanged; only the hardware shape and port roles move:
   #   RJ-45 right (wan): WAN DHCP
-  #   RJ-45 (trunk): tagged VLAN trunk for main/iot/management/cell/admin/pia/guest
+  #   RJ-45 (trunk): tagged VLAN trunk for main/iot/management/cell/admin/pia/guest/work
   #   remaining RJ-45 and both SFP+ cages (lan1..lan3): untagged/native main LAN
   #   lan3: untagged cell VLAN for the 5G modem (bridged with the trunk's VLAN 14)
   # The cellular backup (cell VLAN + GRE tunnel, failover in wan-failover.nix),
-  # the admin, PIA and guest VLANs are the additions to that policy.
+  # the admin and PIA VLANs and the isolated VLANs (guest, work) are the
+  # additions to that policy.
 
   # The resolver behind dnsmasq: DNS over TLS to public resolvers, listening
   # on loopback only. Its own traffic follows the default route, so it fails
@@ -440,14 +459,6 @@ in
         vlanConfig.Id = admin.vlanId;
       };
 
-      "20-${guestIf}" = {
-        netdevConfig = {
-          Kind = "vlan";
-          Name = guestIf;
-        };
-        vlanConfig.Id = guest.vlanId;
-      };
-
       "30-${cellTunnelIf}" = {
         netdevConfig = {
           Kind = "gre";
@@ -469,7 +480,15 @@ in
         };
         vlanConfig.Id = wanVlanId;
       };
-    };
+    } // lib.mapAttrs'
+      (_: v: lib.nameValuePair "20-${v.interface}" {
+        netdevConfig = {
+          Kind = "vlan";
+          Name = v.interface;
+        };
+        vlanConfig.Id = v.vlanId;
+      })
+      isolatedVlans;
 
     networks = {
       "10-wan" = {
@@ -504,7 +523,7 @@ in
       "20-lan-trunk" = {
         matchConfig.Name = lanTrunk;
         networkConfig = {
-          VLAN = [ "vlan-main-trunk" iotIf managementIf cellVlanIf adminIf guestIf ];
+          VLAN = [ "vlan-main-trunk" iotIf managementIf cellVlanIf adminIf ] ++ isolatedIfs;
           LinkLocalAddressing = "no";
         };
         linkConfig.RequiredForOnline = "no";
@@ -600,18 +619,6 @@ in
         linkConfig.RequiredForOnline = "no";
       };
 
-      # IPv4-only like the other VLANs: with no router advertisement there is
-      # no IPv6 path for a guest to route around the forward policy.
-      "40-${guestIf}" = {
-        matchConfig.Name = guestIf;
-        address = [ guestCidr ];
-        networkConfig = {
-          ConfigureWithoutCarrier = true;
-          LinkLocalAddressing = "no";
-        };
-        linkConfig.RequiredForOnline = "no";
-      };
-
       "50-${cellTunnelIf}" = {
         matchConfig.Name = cellTunnelIf;
         address = [ "${cellTunnel.local}/31" ];
@@ -647,7 +654,19 @@ in
         ];
         linkConfig.RequiredForOnline = "no";
       };
-    };
+    } // lib.mapAttrs'
+      (_: v: lib.nameValuePair "40-${v.interface}" {
+        matchConfig.Name = v.interface;
+        address = [ "${v.router}/${toString v.prefixLength}" ];
+        # IPv4-only like the other VLANs: with no router advertisement there
+        # is no IPv6 path for a client to route around the forward policy.
+        networkConfig = {
+          ConfigureWithoutCarrier = true;
+          LinkLocalAddressing = "no";
+        };
+        linkConfig.RequiredForOnline = "no";
+      })
+      isolatedVlans;
   };
 
   boot.kernel.sysctl = {
@@ -658,7 +677,7 @@ in
   services.dnsmasq = {
     enable = true;
     settings = {
-      interface = lanIfs ++ [ cellIf guestIf ];
+      interface = lanIfs ++ [ cellIf ] ++ isolatedIfs;
       except-interface = wanIfs;
       bind-dynamic = true;
       domain-needed = true;
@@ -696,8 +715,9 @@ in
         # One address: the GRE tunnel's outer endpoint must not move.
         (mkDhcpRange { tag = "cell"; start = cell.modem; end = cell.modem; netmask = cell.netmask; })
         (mkDhcpRange { tag = "admin"; start = admin.poolStart; end = admin.poolEnd; netmask = admin.netmask; })
-        (mkDhcpRange { tag = "guest"; start = guest.poolStart; end = guest.poolEnd; netmask = guest.netmask; inherit (guest) leaseTime; })
-      ];
+      ] ++ lib.mapAttrsToList
+        (tag: v: mkDhcpRange { inherit tag; start = v.poolStart; end = v.poolEnd; inherit (v) netmask leaseTime; })
+        isolatedVlans;
 
       dhcp-option = [
         (mkDhcpOption "main" "router" main.router)
@@ -713,11 +733,14 @@ in
         (mkDhcpOption "cell" "dns-server" cell.router)
         (mkDhcpOption "admin" "router" admin.router)
         (mkDhcpOption "admin" "dns-server" admin.router)
-        (mkDhcpOption "guest" "router" guest.router)
-        (mkDhcpOption "guest" "dns-server" guest.router)
         # UniFi vendor option: sub-option 1 (length 4) = controller IPv4.
         "tag:cell,43,01:04:${ipToHex unifiController}"
-      ];
+      ] ++ lib.concatLists (lib.mapAttrsToList
+        (tag: v: [
+          (mkDhcpOption tag "router" v.router)
+          (mkDhcpOption tag "dns-server" v.router)
+        ])
+        isolatedVlans);
 
       # /etc/hosts maps this host's own name to 127.0.0.2 (NixOS does that
       # whenever networking.domain is set), and dnsmasq would hand that
@@ -753,6 +776,11 @@ in
         elements = ${nftSet nonPublicCidrs}
       }
 
+      set isolated_ifaces {
+        type ifname
+        elements = ${nftStringSet isolatedIfs}
+      }
+
       chain input {
         type filter hook input priority filter; policy drop;
 
@@ -777,11 +805,11 @@ in
         iifname @lan_ifaces tcp dport ${toString vpnProxyPort} reject
         iifname @lan_ifaces accept
 
-        # Guests get an address, a resolver and ping from the router, nothing
-        # else: no SSH, no metrics, no proxy.
-        iifname "${guestIf}" udp dport { 53, 67 } accept
-        iifname "${guestIf}" tcp dport 53 accept
-        iifname "${guestIf}" ip protocol icmp icmp type echo-request accept
+        # The isolated VLANs get an address, a resolver and ping from the
+        # router, nothing else: no SSH, no metrics, no proxy.
+        iifname @isolated_ifaces udp dport { 53, 67 } accept
+        iifname @isolated_ifaces tcp dport 53 accept
+        iifname @isolated_ifaces ip protocol icmp icmp type echo-request accept
 
         # The cellular modem is a vendor appliance, not a LAN client: DHCP,
         # DNS, ping and the GRE tunnel from its fixed address, nothing else.
@@ -837,13 +865,14 @@ in
         # before every WAN accept, so each of them inherits it.
         iifname != "${adminIf}" oifname @wan_ifaces ip daddr @non_public4 drop
 
-        # Main, admin and guest may initiate Internet access. IoT and
-        # management have no WAN forward rule, so they remain local-only unless
-        # a future rule explicitly grants egress. Which WAN carries it is
-        # decided by routing (the failover watchdog), not here. Guests reach
-        # the Internet and nothing else: no other VLAN is ever an output for
-        # them.
-        iifname ${nftStringSet [ mainIf adminIf guestIf ]} oifname @wan_ifaces accept
+        # Main, admin and the isolated VLANs may initiate Internet access. IoT
+        # and management have no WAN forward rule, so they remain local-only
+        # unless a future rule explicitly grants egress. Which WAN carries it
+        # is decided by routing (the failover watchdog), not here. The
+        # isolated VLANs reach the Internet and nothing else: no other VLAN is
+        # ever an output for them, and none has them as an output.
+        iifname ${nftStringSet [ mainIf adminIf ]} oifname @wan_ifaces accept
+        iifname @isolated_ifaces oifname @wan_ifaces accept
 
         # The admin VLAN may open connections to any other VLAN by address.
         # Only replies flow back (conntrack); nothing initiates towards it.
@@ -910,7 +939,7 @@ in
   # this one survives firewall reloads.
   systemd.services.nftables-fastpath =
     let
-      fastpathIfs = lanIfs ++ [ cellIf guestIf wan ];
+      fastpathIfs = lanIfs ++ isolatedIfs ++ [ cellIf wan ];
       ruleset = pkgs.writeText "fastpath.nft" ''
         table inet fastpath {
           set fastpath_ifaces {
@@ -948,7 +977,9 @@ in
 
   assertions = [
     {
-      assertion = builtins.length (lib.unique [ 2 4 5 cell.vlanId admin.vlanId pia.vlanId guest.vlanId ]) == 7;
+      assertion =
+        let ids = [ 2 4 5 cell.vlanId admin.vlanId pia.vlanId ] ++ map (v: v.vlanId) isolatedList;
+        in builtins.length (lib.unique ids) == builtins.length ids;
       message = "VLAN ids must be distinct.";
     }
     {
