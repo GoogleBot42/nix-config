@@ -48,6 +48,8 @@
     in
     {
       enable = true;
+      # 4K TV: 2x makes text readable from the couch; Steam's UI scales itself
+      scale = 2;
       webApps = {
         Chromium = {
           url = "https://duckduckgo.com";
@@ -76,11 +78,11 @@
         # The Jellyfin web UI wrapped with mpv and SDL: its TV mode takes the
         # gamepad Steam Input emulates directly, which a browser tab cannot
         Jellyfin = {
-          command = "${pkgs.jellyfin-desktop}/bin/jellyfin-desktop --tv --fullscreen --platform xcb";
+          command = "${pkgs.jellyfin-desktop}/bin/jellyfin-desktop --tv --fullscreen --platform xcb --scale-factor ${toString config.steam-tv.scale}";
           icon = "${pkgs.jellyfin-desktop}/share/icons/hicolor/scalable/apps/org.jellyfin.JellyfinDesktop.svg";
         };
         FreeTube = {
-          command = "${lib.getExe pkgs.freetube} --ozone-platform=x11";
+          command = "${lib.getExe pkgs.freetube} --ozone-platform=x11 --force-device-scale-factor=${toString config.steam-tv.scale}";
           icon = papirus "freetube";
         };
       };

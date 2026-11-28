@@ -29,6 +29,7 @@ let
       --no-default-browser-check \
       --hide-crash-restore-bubble \
       --autoplay-policy=no-user-gesture-required \
+      --force-device-scale-factor=${toString cfg.scale} \
       ${if app.kiosk then "--kiosk" else "--start-maximized"} \
       ${lib.optionalString app.tvUserAgent "--user-agent=${lib.escapeShellArg tvUserAgent}"} \
       ${lib.escapeShellArgs app.extraArgs} \
@@ -233,6 +234,13 @@ in
       default = pkgs.chromium;
       defaultText = lib.literalExpression "pkgs.chromium";
       description = "Chromium-based browser that runs the web apps.";
+    };
+
+    scale = lib.mkOption {
+      type = lib.types.numbers.positive;
+      default = 1;
+      example = 2;
+      description = "UI scale factor for the web apps; 2 makes a 4K TV read like 1080p. Shortcuts pass their own flag, see the example machine config.";
     };
 
     desktopCommand = lib.mkOption {
