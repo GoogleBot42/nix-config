@@ -21,7 +21,7 @@ let
   # Steam session. X11 keeps the window under gamescope's Xwayland, where Steam
   # Input and the overlay work.
   mkWebAppLauncher = name: app: pkgs.writeShellScriptBin (launcherName name) ''
-    exec ${lib.getExe cfg.browser} \
+    exec ${lib.optionalString (!app.kiosk) "${fullscreen}/bin/steam-tv-fullscreen"} ${lib.getExe cfg.browser} \
       --ozone-platform=x11 \
       --user-data-dir="$HOME/.local/share/steam-tv/${slug name}" \
       --password-store=basic \
@@ -35,22 +35,42 @@ let
       ${lib.escapeShellArg app.url}
   '';
 
+  # gamescope letterboxes a window at the size the app asked for; a window
+  # with the fullscreen state set gets the whole screen. Apps that never
+  # ask for it get it set from outside once their window shows up.
+  fullscreen = pkgs.writeShellScriptBin "steam-tv-fullscreen" ''
+    "$@" &
+    pid=$!
+    wid=$(timeout 30 ${pkgs.xdotool}/bin/xdotool search --sync --onlyvisible --pid "$pid" 2>/dev/null | head -n1)
+    if [ -n "$wid" ]; then
+      ${pkgs.xdotool}/bin/xdotool windowstate --add FULLSCREEN "$wid"
+    else
+      echo "steam-tv: no window from pid $pid within 30s, leaving it as is" >&2
+    fi
+    wait "$pid"
+  '';
+
   mkShortcutLauncher = name: app: pkgs.writeShellScriptBin (launcherName name) ''
-    exec ${app.command} "$@"
+    exec ${lib.optionalString app.fullscreen "${fullscreen}/bin/steam-tv-fullscreen"} ${app.command} "$@"
   '';
 
   launchers =
     lib.mapAttrsToList mkWebAppLauncher cfg.webApps
     ++ lib.mapAttrsToList mkShortcutLauncher cfg.shortcuts;
 
+  mkArtwork = import ./artwork.nix { inherit pkgs lib; };
+
   shortcutEntries = lib.mapAttrsToList
-    (name: app: {
-      AppName = name;
-      Exe = "\"${launcherPath name}\"";
-      StartDir = "\"/run/current-system/sw/bin\"";
-      icon = if app.icon == null then "" else toString app.icon;
-      LaunchOptions = "";
-    })
+    (name: app:
+      let artwork = if app.icon == null then null else mkArtwork name app.icon;
+      in {
+        AppName = name;
+        Exe = "\"${launcherPath name}\"";
+        StartDir = "\"/run/current-system/sw/bin\"";
+        icon = if artwork == null then "" else "${artwork}/icon.png";
+        artwork = if artwork == null then null else "${artwork}";
+        LaunchOptions = "";
+      })
     (cfg.webApps // cfg.shortcuts);
 
   shortcutsJson = pkgs.writeText "steam-tv-shortcuts.json" (builtins.toJSON shortcutEntries);
@@ -94,8 +114,6 @@ let
   session = pkgs.writeShellScriptBin "steam-tv-session" ''
     state="${stateDir}"
     mkdir -p "$state"
-    ${syncShortcuts}/bin/steam-tv-sync-shortcuts ${shortcutsJson} \
-      || echo "steam-tv: shortcut sync failed, starting Steam anyway" >&2
 
     next=gamescope
     fast_exits=0
@@ -103,7 +121,12 @@ let
       rm -f "$state/next-session"
       started=$(date +%s)
       case "$next" in
-        gamescope) steam-gamescope ;;
+        gamescope)
+          # before every start, so "Restart Steam" picks up a redeployed app list
+          ${syncShortcuts}/bin/steam-tv-sync-shortcuts ${shortcutsJson} \
+            || echo "steam-tv: shortcut sync failed, starting Steam anyway" >&2
+          steam-gamescope
+          ;;
         desktop) ${cfg.desktopCommand} ;;
       esac
       requested=$(cat "$state/next-session" 2>/dev/null || true)
@@ -177,7 +200,7 @@ let
       icon = lib.mkOption {
         type = lib.types.nullOr lib.types.path;
         default = null;
-        description = "Icon shown in Steam's library list.";
+        description = "SVG or PNG icon; Steam's library artwork is generated from it.";
       };
     };
   };
@@ -188,10 +211,15 @@ let
         type = lib.types.str;
         description = "Command (with arguments) Steam runs for this shortcut.";
       };
+      fullscreen = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Set the fullscreen state on the app's first window, for apps that do not go fullscreen themselves.";
+      };
       icon = lib.mkOption {
         type = lib.types.nullOr lib.types.path;
         default = null;
-        description = "Icon shown in Steam's library list.";
+        description = "SVG or PNG icon; Steam's library artwork is generated from it.";
       };
     };
   };

@@ -38,24 +38,53 @@
   # power menu lands in Plasma Bigscreen, and logging out of that reaches
   # the greeter for the other accounts.
   services.displayManager.defaultSession = "steam-tv";
-  steam-tv = {
-    enable = true;
-    webApps = {
-      Chromium = {
-        url = "https://duckduckgo.com";
-        kiosk = false;
+  steam-tv =
+    let
+      papirus = name: "${pkgs.papirus-icon-theme}/share/icons/Papirus/128x128/apps/${name}.svg";
+      servarrLogo = name: sha256: pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/${name}/${name}/develop/Logo/512.png";
+        inherit sha256;
       };
-      YouTube = {
-        url = "https://www.youtube.com/tv";
-        tvUserAgent = true;
+    in
+    {
+      enable = true;
+      webApps = {
+        Chromium = {
+          url = "https://duckduckgo.com";
+          kiosk = false;
+          icon = papirus "chromium";
+        };
+        YouTube = {
+          url = "https://www.youtube.com/tv";
+          tvUserAgent = true;
+          icon = papirus "youtube";
+        };
+        Sonarr = {
+          url = "https://sonarr.s0.neet.dev";
+          icon = servarrLogo "Sonarr" "14krc814lnjwk8rzjsdch20d747p889ayxcis9yqgm74lifz20r2";
+        };
+        Radarr = {
+          url = "https://radarr.s0.neet.dev";
+          icon = servarrLogo "Radarr" "0k2fhql1fan7dmxw0z1750ygw0h94m1igv3i0v4xj8r5zfy4ymix";
+        };
+        Transmission = {
+          url = "https://transmission.s0.neet.dev";
+          icon = papirus "transmission";
+        };
       };
-      Jellyfin.url = "https://jellyfin.s0.neet.dev";
-      Sonarr.url = "https://sonarr.s0.neet.dev";
-      Radarr.url = "https://radarr.s0.neet.dev";
-      Transmission.url = "https://transmission.s0.neet.dev";
+      shortcuts = {
+        # The Jellyfin web UI wrapped with mpv and SDL: its TV mode takes the
+        # gamepad Steam Input emulates directly, which a browser tab cannot
+        Jellyfin = {
+          command = "${pkgs.jellyfin-desktop}/bin/jellyfin-desktop --tv --fullscreen --platform xcb";
+          icon = "${pkgs.jellyfin-desktop}/share/icons/hicolor/scalable/apps/org.jellyfin.JellyfinDesktop.svg";
+        };
+        FreeTube = {
+          command = "${lib.getExe pkgs.freetube} --ozone-platform=x11";
+          icon = papirus "freetube";
+        };
+      };
     };
-    shortcuts.FreeTube.command = "${lib.getExe pkgs.freetube} --ozone-platform=x11";
-  };
 
   # The TV box idles with Jellyfin open and nothing playing most of the day
   autosleep.enable = true;

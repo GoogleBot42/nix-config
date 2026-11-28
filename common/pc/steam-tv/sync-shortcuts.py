@@ -3,7 +3,8 @@
 Steam keeps non-Steam shortcuts per account in userdata/<id>/config/shortcuts.vdf
 (binary VDF) and reads the file only while starting, so this runs before Steam
 does. Shortcuts carrying the managed tag are replaced wholesale; everything
-the user added through Steam's own UI is kept.
+the user added through Steam's own UI is kept. Library artwork goes next to
+it in config/grid/, named by the shortcut's unsigned id.
 """
 import glob
 import json
@@ -15,11 +16,23 @@ import vdf
 
 MANAGED_TAG = "steam-tv"
 
+# grid file suffix -> artwork file
+GRID_FILES = (
+    ("p", "portrait.png"),
+    ("", "landscape.png"),
+    ("_hero", "hero.png"),
+    ("_logo", "logo.png"),
+)
+
+
+def unsigned_appid(exe, name):
+    """Steam derives a shortcut's id from its Exe and AppName."""
+    return zlib.crc32((exe + name).encode()) | 0x80000000
+
 
 def appid(exe, name):
-    """Steam derives a shortcut's id from its Exe and AppName, as a signed int32."""
-    crc = zlib.crc32((exe + name).encode()) | 0x80000000
-    return crc - (1 << 32)
+    """The same id as shortcuts.vdf stores it: a signed int32."""
+    return unsigned_appid(exe, name) - (1 << 32)
 
 
 def shortcut(app):
@@ -65,6 +78,31 @@ def sync(path, apps):
     print(f"{path}: {len(apps)} managed + {len(kept)} user shortcuts")
 
 
+def copy_if_different(src, dst):
+    with open(src, "rb") as f:
+        data = f.read()
+    try:
+        with open(dst, "rb") as f:
+            if f.read() == data:
+                return
+    except FileNotFoundError:
+        pass
+    tmp = dst + ".steam-tv.tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, dst)
+
+
+def sync_artwork(grid_dir, apps):
+    os.makedirs(grid_dir, exist_ok=True)
+    for app in apps:
+        if not app["artwork"]:
+            continue
+        base = os.path.join(grid_dir, str(unsigned_appid(app["Exe"], app["AppName"])))
+        for suffix, filename in GRID_FILES:
+            copy_if_different(os.path.join(app["artwork"], filename), base + suffix + ".png")
+
+
 def main():
     with open(sys.argv[1]) as f:
         apps = json.load(f)
@@ -74,6 +112,7 @@ def main():
         if account == "0":  # placeholder for "no account", never a real login
             continue
         sync(os.path.join(config_dir, "shortcuts.vdf"), apps)
+        sync_artwork(os.path.join(config_dir, "grid"), apps)
 
 
 if __name__ == "__main__":
