@@ -61,12 +61,13 @@
           KEY_BUTTON_1 = { short = "back"; long = "home"; }; # B: back, hold for home
           KEY_BUTTON_2 = "play_pause"; # X
           KEY_BUTTON_3 = "toggle_subtitles"; # Y: captions on/off
+          # the web UI has no command that opens the track menus, only
+          # "next track"; the menus are reachable through the on-screen
+          # controls (D-pad up, then across to the CC or audio button)
           KEY_BUTTON_4 = "cycle_audio"; # LB: next audio track
           KEY_BUTTON_5 = "cycle_subtitles"; # RB: next subtitle track
           KEY_BUTTON_6 = "search"; # View
           KEY_BUTTON_7 = "home"; # Menu
-          KEY_BUTTON_9 = "stop"; # L3
-          KEY_BUTTON_10 = "host:fullscreen"; # R3
           KEY_HAT_UP = "up";
           KEY_HAT_DOWN = "down";
           KEY_HAT_LEFT = "left";
