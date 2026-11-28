@@ -131,10 +131,12 @@ let
       started=$(date +%s)
       case "$next" in
         gamescope)
-          # before every start, so "Restart Steam" picks up a redeployed app list
-          ${syncShortcuts}/bin/steam-tv-sync-shortcuts ${shortcutsJson} \
+          # Before every start, through the system profile rather than store
+          # paths: the running loop is whatever generation the login started
+          # on, and "Restart Steam" must still pick up a redeployed app list.
+          /run/current-system/sw/bin/steam-tv-sync-shortcuts /etc/steam-tv/shortcuts.json \
             || echo "steam-tv: shortcut sync failed, starting Steam anyway" >&2
-          steam-gamescope
+          /run/current-system/sw/bin/steam-gamescope
           ;;
         desktop) ${cfg.desktopCommand} ;;
       esac
@@ -310,6 +312,8 @@ in
     ];
 
     services.displayManager.sessionPackages = [ sessionPackage ];
+
+    environment.etc."steam-tv/shortcuts.json".source = shortcutsJson;
 
     environment.systemPackages = launchers ++ [
       session
