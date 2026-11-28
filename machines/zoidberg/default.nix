@@ -45,6 +45,44 @@
         url = "https://raw.githubusercontent.com/${name}/${name}/develop/Logo/512.png";
         inherit sha256;
       };
+
+      # jellyfin-desktop only acts on a controller it has an input map for,
+      # and the gamepad Steam Input emulates announces itself as "Steam
+      # Controller", a name none of its built-in maps match. Maps are read
+      # from each profile's inputmaps directory at startup, so the map is
+      # dropped into every profile before the app starts.
+      steamInputGamepadMap = pkgs.writeText "steam-input-gamepad.json" (builtins.toJSON {
+        name = "Steam Input Gamepad";
+        idmatcher = "Steam Controller";
+        mapping = {
+          KEY_BUTTON_0 = "enter"; # A
+          KEY_BUTTON_1 = { short = "back"; long = "home"; }; # B
+          KEY_BUTTON_2 = "play_pause"; # X
+          KEY_BUTTON_3 = "search"; # Y
+          KEY_BUTTON_4 = "seek_backward"; # LB
+          KEY_BUTTON_5 = "seek_forward"; # RB
+          KEY_BUTTON_6 = "back"; # back / view
+          KEY_BUTTON_7 = "home"; # start / menu
+          KEY_HAT_UP = "up";
+          KEY_HAT_DOWN = "down";
+          KEY_HAT_LEFT = "left";
+          KEY_HAT_RIGHT = "right";
+          KEY_AXIS_0_UP = "left"; # left stick
+          KEY_AXIS_0_DOWN = "right";
+          KEY_AXIS_1_UP = "up";
+          KEY_AXIS_1_DOWN = "down";
+          KEY_AXIS_4_UP = "increase_volume"; # right stick
+          KEY_AXIS_4_DOWN = "decrease_volume";
+          KEY_AXIS_2_UP = "step_backward"; # left trigger
+          KEY_AXIS_5_UP = "step_forward"; # right trigger
+        };
+      });
+      jellyfinTv = pkgs.writeShellScript "jellyfin-desktop-tv" ''
+        for maps in "$HOME"/.local/share/jellyfin-desktop/profiles/*/inputmaps; do
+          [ -d "$maps" ] && install -m 644 ${steamInputGamepadMap} "$maps/steam-input-gamepad.json"
+        done
+        exec ${pkgs.jellyfin-desktop}/bin/jellyfin-desktop "$@"
+      '';
     in
     {
       enable = true;
@@ -78,7 +116,7 @@
         # The Jellyfin web UI wrapped with mpv and SDL: its TV mode takes the
         # gamepad Steam Input emulates directly, which a browser tab cannot
         Jellyfin = {
-          command = "${pkgs.jellyfin-desktop}/bin/jellyfin-desktop --tv --fullscreen --platform xcb --scale-factor ${toString config.steam-tv.scale}";
+          command = "${jellyfinTv} --tv --fullscreen --platform xcb --scale-factor ${toString config.steam-tv.scale}";
           icon = "${pkgs.jellyfin-desktop}/share/icons/hicolor/scalable/apps/org.jellyfin.JellyfinDesktop.svg";
         };
         FreeTube = {
