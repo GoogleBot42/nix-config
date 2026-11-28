@@ -18,7 +18,10 @@ Design in one picture:
 ```
 
 - `br-cell` (`192.168.14.0/24`): the modem's home, a bridge of `lan3` (the
-  right RJ-45, untagged, the modem's normal port through its PoE injector) and
+  right RJ-45, untagged, the modem's normal port through its PoE injector,
+  pinned to 100 Mb/s full because the modem's PHY drops a 1000BASE-T link for
+  a few seconds every several hours while the radio never exceeds a few tens
+  of Mb/s) and
   `vlan-cell` (VLAN 14 on the trunk, so a PoE switch port on the cell VLAN
   works as well). The modem sits on leela directly because its 1 Gb/s PHY
   drops and renegotiates every few minutes on the Omada's 2.5G ports. DHCP

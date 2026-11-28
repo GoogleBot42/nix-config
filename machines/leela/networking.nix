@@ -20,13 +20,17 @@ let
   # the kernel name in place, which is only acceptable on the bench.
   # The left SFP+ cage (10GBASE-T module, latch jammed so it stays) carries
   # WAN; the right cage carries the switch trunk over a passive SFP+ DAC into
-  # the Omada's SFP+ port. The three RJ-45 sockets are spare main-LAN ports.
+  # the Omada's SFP+ port. The left and middle RJ-45 sockets are spare main-LAN
+  # ports; the right one is the 5G modem's untagged cell port, reached through
+  # a PoE injector. That port is pinned to 100 Mb/s full duplex: at 1000BASE-T
+  # the modem's PHY drops the link for a few seconds every several hours, and
+  # the cellular side never exceeds a few tens of Mb/s, so 100 costs nothing.
   livePorts = {
     wan = { mac = "e8:f6:d7:00:11:1b"; fallback = "eth3"; }; # SFP+ left (ethernet3), 10GBASE-T module: WAN DHCP
     trunk = { mac = "e8:f6:d7:00:11:1c"; fallback = "eth4"; }; # SFP+ right (ethernet4), DAC to the Omada: tagged VLAN trunk
     lan1 = { mac = "e8:f6:d7:00:11:18"; fallback = "eth2"; }; # RJ-45 left (ethernet0): untagged main LAN
     lan2 = { mac = "e8:f6:d7:00:11:19"; fallback = "eth1"; }; # RJ-45 middle (ethernet1): untagged main LAN
-    lan3 = { mac = "e8:f6:d7:00:11:1a"; fallback = "eth0"; }; # RJ-45 right (ethernet2): untagged cell VLAN, the 5G modem
+    lan3 = { mac = "e8:f6:d7:00:11:1a"; fallback = "eth0"; link.Advertise = "100baset-full"; }; # RJ-45 right (ethernet2): untagged cell VLAN, the 5G modem
   };
 
   # Bench cabling: which socket carries the live LAN into leela (by live
@@ -404,7 +408,8 @@ in
           else { OriginalName = port.fallback; };
         linkConfig =
           lib.optionalAttrs (port.mac != null) { Name = role; }
-          // lib.optionalAttrs (role == "wan") { MACAddress = wanMac; };
+          // lib.optionalAttrs (role == "wan") { MACAddress = wanMac; }
+          // (port.link or { });
       })
       (lib.filterAttrs (role: port: port.mac != null || role == "wan") ports);
 
