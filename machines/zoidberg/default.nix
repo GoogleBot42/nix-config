@@ -83,9 +83,20 @@
         };
         FreeTube = {
           command = "${lib.getExe pkgs.freetube} --ozone-platform=x11 --force-device-scale-factor=${toString config.steam-tv.scale}";
+          controller = "desktop";
           icon = papirus "freetube";
         };
+        RetroArch = {
+          command = "${pkgs.retroarch.withCores (cores: with cores; [ dolphin parallel-n64 mupen64plus ])}/bin/retroarch --fullscreen";
+          icon = papirus "retroarch";
+        };
       };
+      # hand-made entries that point at store paths long gone
+      removeShortcuts = [
+        "Jellyfin Media Player"
+        "RetroArch"
+        "Command and Conquer Generals Zero Hour"
+      ];
     };
 
   # The TV box idles with Jellyfin open and nothing playing most of the day

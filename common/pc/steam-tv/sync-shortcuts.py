@@ -61,14 +61,14 @@ def is_managed(entry):
     return MANAGED_TAG in (entry.get("tags") or {}).values()
 
 
-def sync(path, apps):
+def sync(path, apps, remove):
     try:
         with open(path, "rb") as f:
             data = vdf.binary_loads(f.read())
     except FileNotFoundError:
         data = {}
     existing = list((data.get("shortcuts") or {}).values())
-    kept = [e for e in existing if not is_managed(e)]
+    kept = [e for e in existing if not is_managed(e) and e.get("AppName") not in remove]
     merged = kept + [shortcut(a) for a in apps]
     out = {"shortcuts": {str(i): e for i, e in enumerate(merged)}}
     tmp = path + ".steam-tv.tmp"
@@ -76,6 +76,35 @@ def sync(path, apps):
         f.write(vdf.binary_dumps(out))
     os.replace(tmp, path)
     print(f"{path}: {len(apps)} managed + {len(kept)} user shortcuts")
+
+
+def sync_steam_input(path, apps):
+    """Per-app Steam Input switch, as Steam's "Disable Steam Input" writes it.
+
+    With Steam Input off, a Steam Controller keeps its desktop (mouse and
+    keyboard) layout inside the app, which is what a browser needs.
+    """
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = vdf.loads(f.read(), mapper=vdf.VDFDict)
+    except FileNotFoundError:
+        return
+    store = data.setdefault("UserLocalConfigStore", vdf.VDFDict())
+    app_store = store.setdefault("apps", vdf.VDFDict())
+    changed = False
+    for app in apps:
+        entry = app_store.setdefault(str(appid(app["Exe"], app["AppName"])), vdf.VDFDict())
+        wanted = str(app["SteamInput"])
+        if entry.get("UseSteamControllerConfig") != wanted:
+            entry["UseSteamControllerConfig"] = wanted
+            changed = True
+    if not changed:
+        return
+    tmp = path + ".steam-tv.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(vdf.dumps(data, pretty=True))
+    os.replace(tmp, path)
+    print(f"{path}: Steam Input settings updated")
 
 
 def copy_if_different(src, dst):
@@ -105,14 +134,17 @@ def sync_artwork(grid_dir, apps):
 
 def main():
     with open(sys.argv[1]) as f:
-        apps = json.load(f)
+        declared = json.load(f)
+    apps = declared["shortcuts"]
+    remove = set(declared["remove"])
     steam = os.path.expanduser("~/.local/share/Steam/userdata")
     for config_dir in sorted(glob.glob(os.path.join(steam, "*", "config"))):
         account = os.path.basename(os.path.dirname(config_dir))
         if account == "0":  # placeholder for "no account", never a real login
             continue
-        sync(os.path.join(config_dir, "shortcuts.vdf"), apps)
+        sync(os.path.join(config_dir, "shortcuts.vdf"), apps, remove)
         sync_artwork(os.path.join(config_dir, "grid"), apps)
+        sync_steam_input(os.path.join(config_dir, "localconfig.vdf"), apps)
 
 
 if __name__ == "__main__":

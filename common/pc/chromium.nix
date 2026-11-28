@@ -24,7 +24,9 @@ in
     programs.chromium = {
       enable = true;
       extensions = [
-        "cjpalhdlnbpafiamejdnhcphjbkeiagm" # ublock origin
+        # Chromium dropped Manifest V2, which took uBlock Origin with it;
+        # uBlock Origin Lite is the Manifest V3 build from the same author
+        "ddkjiahejlhfcafbddmgiahcphecmpfh" # ublock origin lite
         "gcbommkclmclpchllfjekcdonpmejbdp" # https everywhere
         "oboonakemofpalcgghocfoadofidjkkk" # keepassxc plugin
         "cimiefiiaegbelhefglklhhakcgmhkai" # plasma integration
@@ -39,6 +41,12 @@ in
         "PasswordManagerEnabled" = false;
         "SpellcheckEnabled" = true;
         "SpellcheckLanguage" = [ "en-US" ];
+        # uBlock Origin Lite managed settings: "optimal" blocks YouTube ads
+        # (the kiosk profiles on TV boxes never see its first-run page)
+        "3rdparty".extensions."ddkjiahejlhfcafbddmgiahcphecmpfh" = {
+          defaultFiltering = "optimal";
+          disableFirstRunPage = true;
+        };
       };
       defaultSearchProviderSuggestURL = null;
       defaultSearchProviderSearchURL = "https://duckduckgo.com/?q={searchTerms}&kp=-1&kl=us-en";

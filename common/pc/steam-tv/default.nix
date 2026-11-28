@@ -71,10 +71,15 @@ let
         icon = if artwork == null then "" else "${artwork}/icon.png";
         artwork = if artwork == null then null else "${artwork}";
         LaunchOptions = "";
+        # Steam's per-app switch: 0 = Steam Input off, 2 = Steam's default (on)
+        SteamInput = if app.controller == "desktop" then 0 else 2;
       })
     (cfg.webApps // cfg.shortcuts);
 
-  shortcutsJson = pkgs.writeText "steam-tv-shortcuts.json" (builtins.toJSON shortcutEntries);
+  shortcutsJson = pkgs.writeText "steam-tv-shortcuts.json" (builtins.toJSON {
+    shortcuts = shortcutEntries;
+    remove = cfg.removeShortcuts;
+  });
 
   syncShortcuts = pkgs.writers.writePython3Bin "steam-tv-sync-shortcuts"
     {
@@ -198,12 +203,22 @@ let
         default = [ ];
         description = "Extra browser command line flags.";
       };
+      controller = controllerOption "desktop";
       icon = lib.mkOption {
         type = lib.types.nullOr lib.types.path;
         default = null;
         description = "SVG or PNG icon; Steam's library artwork is generated from it.";
       };
     };
+  };
+
+  # Steam Input hands an app an emulated gamepad; a Steam Controller with
+  # Steam Input switched off for the app keeps its desktop mouse-and-keyboard
+  # layout instead, which is what a browser needs.
+  controllerOption = default: lib.mkOption {
+    type = lib.types.enum [ "gamepad" "desktop" ];
+    inherit default;
+    description = "What the controller is inside the app: an emulated gamepad, or the desktop mouse-and-keyboard layout.";
   };
 
   shortcutModule = {
@@ -217,6 +232,7 @@ let
         default = true;
         description = "Set the fullscreen state on the app's first window, for apps that do not go fullscreen themselves.";
       };
+      controller = controllerOption "gamepad";
       icon = lib.mkOption {
         type = lib.types.nullOr lib.types.path;
         default = null;
@@ -263,6 +279,12 @@ in
       type = lib.types.attrsOf (lib.types.submodule shortcutModule);
       default = { };
       description = "Other programs shown in Steam's library. The attribute name is the name Steam shows.";
+    };
+
+    removeShortcuts = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Names of shortcuts added by hand in Steam that the sync deletes from every account.";
     };
   };
 
