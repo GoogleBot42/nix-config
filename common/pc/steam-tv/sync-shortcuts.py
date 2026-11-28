@@ -143,14 +143,15 @@ def sync_artwork(grid_dir, apps):
 FALLBACK_TEMPLATE = "wasd.vdf"  # Valve's "Keyboard (WASD) and Mouse", for every controller type
 
 
-def desktop_template(steam_root, controller_type):
-    """Valve's desktop preset for this controller type, made available as a layout template.
+def desktop_template(steam_root, controller_type, layouts):
+    """The desktop layout for this controller type, made available as a layout template.
 
-    A configset entry can only name a file in controller_base/templates, and
-    the desktop presets live one directory up, so each one is copied in under
-    a steam-tv name. Types without a preset get Valve's keyboard-and-mouse template.
+    A configset entry can only name a file in controller_base/templates, so
+    the layout is copied in under a steam-tv name: a layout shipped with the
+    config where there is one, otherwise Valve's desktop preset from one
+    directory up. Types with neither get Valve's keyboard-and-mouse template.
     """
-    preset = os.path.join(steam_root, "controller_base", f"desktop_{controller_type}.vdf")
+    preset = layouts.get(controller_type) or os.path.join(steam_root, "controller_base", f"desktop_{controller_type}.vdf")
     if not os.path.exists(preset):
         return FALLBACK_TEMPLATE
     name = f"steam-tv-desktop_{controller_type}.vdf"
@@ -158,7 +159,7 @@ def desktop_template(steam_root, controller_type):
     return name
 
 
-def sync_layouts(config_dir, apps, controller_types, steam_root):
+def sync_layouts(config_dir, apps, controller_types, layouts, steam_root):
     """Per-controller-type layout choice for each app, as Steam's layout picker records it.
 
     Steam keys non-Steam shortcuts by their lowercased name. Apps wanting the
@@ -178,7 +179,7 @@ def sync_layouts(config_dir, apps, controller_types, steam_root):
             if app["Controller"] != "desktop":
                 continue
             key = app["AppName"].lower()
-            template = desktop_template(steam_root, controller_type)
+            template = desktop_template(steam_root, controller_type, layouts)
             current = entries.get(key)
             if current is not None and dict(current) == {"template": template}:
                 continue
@@ -208,7 +209,7 @@ def main():
         sync_steam_input(os.path.join(config_dir, "localconfig.vdf"), apps)
         sync_layouts(
             os.path.join(steam_root, "steamapps", "common", "Steam Controller Configs", account, "config"),
-            apps, declared["controllerTypes"], steam_root,
+            apps, declared["controllerTypes"], declared["desktopLayouts"], steam_root,
         )
 
 

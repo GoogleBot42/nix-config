@@ -82,6 +82,7 @@ let
     shortcuts = shortcutEntries;
     remove = cfg.removeShortcuts;
     controllerTypes = cfg.controllerTypes;
+    desktopLayouts = lib.mapAttrs (_: toString) cfg.desktopLayouts;
   });
 
   syncShortcuts = pkgs.writers.writePython3Bin "steam-tv-sync-shortcuts"
@@ -290,6 +291,18 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ "steamcontroller_gordon" "triton" "neptune" "xboxone" "xbox360" "ps4" "ps5" "generic" ];
       description = "Steam controller types the layout choice is written for (the suffix of Steam's configset_controller_*.vdf files).";
+    };
+
+    desktopLayouts = lib.mkOption {
+      type = lib.types.attrsOf lib.types.path;
+      default = {
+        # Valve ships the Steam Controller's desktop preset in the old
+        # version-2 layout format, which the current client no longer applies
+        # in full (the left pad's circular scroll went missing); this is the
+        # same layout in today's format.
+        steamcontroller_gordon = ./desktop_steamcontroller_gordon.vdf;
+      };
+      description = "Desktop layout file per controller type, used instead of Valve's controller_base/desktop_<type>.vdf preset.";
     };
 
     removeShortcuts = lib.mkOption {
