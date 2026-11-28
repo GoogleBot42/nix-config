@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 {
   imports = [
@@ -34,7 +34,31 @@
     "L+    /opt/rocm/hip   -    -    -     -    ${pkgs.rocmPackages.clr}"
   ];
 
-  services.displayManager.defaultSession = "plasma-bigscreen-wayland";
+  # Boots straight into Steam's fullscreen UI; "Switch to Desktop" in its
+  # power menu lands in Plasma Bigscreen, and logging out of that reaches
+  # the greeter for the other accounts.
+  services.displayManager.defaultSession = "steam-tv";
+  steam-tv = {
+    enable = true;
+    webApps = {
+      Chromium = {
+        url = "https://duckduckgo.com";
+        kiosk = false;
+      };
+      YouTube = {
+        url = "https://www.youtube.com/tv";
+        tvUserAgent = true;
+      };
+      Jellyfin.url = "https://jellyfin.s0.neet.dev";
+      Sonarr.url = "https://sonarr.s0.neet.dev";
+      Radarr.url = "https://radarr.s0.neet.dev";
+      Transmission.url = "https://transmission.s0.neet.dev";
+    };
+    shortcuts.FreeTube.command = "${lib.getExe pkgs.freetube} --ozone-platform=x11";
+  };
+
+  # The TV box idles with Jellyfin open and nothing playing most of the day
+  autosleep.enable = true;
 
   users.users.cris = {
     isNormalUser = true;
@@ -56,10 +80,10 @@
     extraGroups = [ "networkmanager" ];
   };
 
-  # Auto login into Plasma Bigscreen in john zoidberg account
+  # Auto login into the Steam TV session in john zoidberg account
   services.displayManager.sddm.settings = {
     Autologin = {
-      Session = "plasma-bigscreen-wayland";
+      Session = "steam-tv";
       User = "john";
     };
   };

@@ -1,0 +1,254 @@
+{ lib, config, pkgs, ... }:
+
+let
+  cfg = config.steam-tv;
+
+  # Steam identifies a non-Steam shortcut by crc32(Exe + AppName) and keys the
+  # controller layout and artwork on that id, so the Exe must be a path that
+  # survives rebuilds: a fixed name under the system profile, never a store path.
+  slug = name: lib.toLower (builtins.replaceStrings [ " " ] [ "-" ] name);
+  launcherName = name: "steam-tv-${slug name}";
+  launcherPath = name: "/run/current-system/sw/bin/${launcherName name}";
+
+  # YouTube only serves its TV (Leanback) UI to TV user agents; a Chromecast
+  # user agent on the real Chromium version is enough to get it.
+  tvUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${lib.versions.major cfg.browser.version}.0.0.0 Safari/537.36 CrKey/1.56.500000";
+
+  # Each web app gets its own browser profile: Chromium is single-instance per
+  # profile, so a shared one would hand the second app's URL to the first app's
+  # process and make Steam think the second app exited at once. The basic
+  # password store keeps Chromium off the keyring, which nothing unlocks in a
+  # Steam session. X11 keeps the window under gamescope's Xwayland, where Steam
+  # Input and the overlay work.
+  mkWebAppLauncher = name: app: pkgs.writeShellScriptBin (launcherName name) ''
+    exec ${lib.getExe cfg.browser} \
+      --ozone-platform=x11 \
+      --user-data-dir="$HOME/.local/share/steam-tv/${slug name}" \
+      --password-store=basic \
+      --no-first-run \
+      --no-default-browser-check \
+      --hide-crash-restore-bubble \
+      --autoplay-policy=no-user-gesture-required \
+      ${if app.kiosk then "--kiosk" else "--start-maximized"} \
+      ${lib.optionalString app.tvUserAgent "--user-agent=${lib.escapeShellArg tvUserAgent}"} \
+      ${lib.escapeShellArgs app.extraArgs} \
+      ${lib.escapeShellArg app.url}
+  '';
+
+  mkShortcutLauncher = name: app: pkgs.writeShellScriptBin (launcherName name) ''
+    exec ${app.command} "$@"
+  '';
+
+  launchers =
+    lib.mapAttrsToList mkWebAppLauncher cfg.webApps
+    ++ lib.mapAttrsToList mkShortcutLauncher cfg.shortcuts;
+
+  shortcutEntries = lib.mapAttrsToList
+    (name: app: {
+      AppName = name;
+      Exe = "\"${launcherPath name}\"";
+      StartDir = "\"/run/current-system/sw/bin\"";
+      icon = if app.icon == null then "" else toString app.icon;
+      LaunchOptions = "";
+    })
+    (cfg.webApps // cfg.shortcuts);
+
+  shortcutsJson = pkgs.writeText "steam-tv-shortcuts.json" (builtins.toJSON shortcutEntries);
+
+  syncShortcuts = pkgs.writers.writePython3Bin "steam-tv-sync-shortcuts"
+    {
+      libraries = [ pkgs.python3Packages.vdf ];
+      flakeIgnore = [ "E501" ];
+    }
+    (builtins.readFile ./sync-shortcuts.py);
+
+  stateDir = "\${XDG_STATE_HOME:-$HOME/.local/state}/steam-tv";
+
+  # Steam's power menu runs `steamos-session-select plasma` to switch to the
+  # desktop and the desktop's "Return to Gaming Mode" entry runs
+  # `steamos-session-select gamescope`; each records the wanted session and
+  # ends the current one, and the session loop below starts the other.
+  sessionSelect = pkgs.writeShellScriptBin "steamos-session-select" ''
+    state="${stateDir}"
+    mkdir -p "$state"
+    case "''${1:-plasma}" in
+      plasma|plasma-wayland-persistent|plasma-x11-persistent|desktop)
+        echo desktop > "$state/next-session"
+        exec steam -shutdown
+        ;;
+      gamescope)
+        echo gamescope > "$state/next-session"
+        exec ${pkgs.kdePackages.qttools}/bin/qdbus org.kde.Shutdown /Shutdown logout
+        ;;
+      *)
+        echo "usage: steamos-session-select plasma|gamescope" >&2
+        exit 1
+        ;;
+    esac
+  '';
+
+  # Steam exiting on its own ("Restart Steam", a crash) brings Steam back;
+  # three quick exits in a row mean it cannot start, so the session ends and
+  # the greeter takes over. Logging out of the desktop ends the session too,
+  # which is how another user gets to the greeter on an auto-login machine.
+  session = pkgs.writeShellScriptBin "steam-tv-session" ''
+    state="${stateDir}"
+    mkdir -p "$state"
+    ${syncShortcuts}/bin/steam-tv-sync-shortcuts ${shortcutsJson} \
+      || echo "steam-tv: shortcut sync failed, starting Steam anyway" >&2
+
+    next=gamescope
+    fast_exits=0
+    while :; do
+      rm -f "$state/next-session"
+      started=$(date +%s)
+      case "$next" in
+        gamescope) steam-gamescope ;;
+        desktop) ${cfg.desktopCommand} ;;
+      esac
+      requested=$(cat "$state/next-session" 2>/dev/null || true)
+      case "$next:$requested" in
+        gamescope:desktop)
+          next=desktop
+          ;;
+        gamescope:*)
+          if [ $(( $(date +%s) - started )) -lt 30 ]; then
+            fast_exits=$((fast_exits + 1))
+          else
+            fast_exits=0
+          fi
+          if [ "$fast_exits" -ge 3 ]; then
+            echo "steam-tv: Steam exited $fast_exits times in a row within 30s, giving up" >&2
+            exit 1
+          fi
+          next=gamescope
+          ;;
+        desktop:gamescope)
+          fast_exits=0
+          next=gamescope
+          ;;
+        desktop:*)
+          exit 0
+          ;;
+      esac
+    done
+  '';
+
+  sessionPackage = (pkgs.writeTextDir "share/wayland-sessions/steam-tv.desktop" ''
+    [Desktop Entry]
+    Name=Steam TV
+    Comment=Steam's fullscreen UI, with a desktop to switch to
+    Exec=${session}/bin/steam-tv-session
+    Type=Application
+  '').overrideAttrs (_: {
+    passthru.providedSessions = [ "steam-tv" ];
+  });
+
+  returnToGamingMode = pkgs.makeDesktopItem {
+    name = "steam-tv-return-to-gaming-mode";
+    desktopName = "Return to Gaming Mode";
+    comment = "Leave the desktop and go back to Steam's fullscreen UI";
+    exec = "steamos-session-select gamescope";
+    icon = "steam";
+    categories = [ "Game" "System" ];
+  };
+
+  webAppModule = { name, ... }: {
+    options = {
+      url = lib.mkOption {
+        type = lib.types.str;
+        description = "Page the app opens on.";
+      };
+      kiosk = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Run as a fullscreen kiosk with no browser UI; off gives a normal maximized browser window.";
+      };
+      tvUserAgent = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Identify as a Chromecast so sites serve their TV UI (YouTube needs this for youtube.com/tv).";
+      };
+      extraArgs = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Extra browser command line flags.";
+      };
+      icon = lib.mkOption {
+        type = lib.types.nullOr lib.types.path;
+        default = null;
+        description = "Icon shown in Steam's library list.";
+      };
+    };
+  };
+
+  shortcutModule = {
+    options = {
+      command = lib.mkOption {
+        type = lib.types.str;
+        description = "Command (with arguments) Steam runs for this shortcut.";
+      };
+      icon = lib.mkOption {
+        type = lib.types.nullOr lib.types.path;
+        default = null;
+        description = "Icon shown in Steam's library list.";
+      };
+    };
+  };
+in
+{
+  options.steam-tv = {
+    enable = lib.mkEnableOption "the Steam fullscreen UI as a login session with declared non-Steam apps";
+
+    browser = lib.mkOption {
+      type = lib.types.package;
+      default = pkgs.chromium;
+      defaultText = lib.literalExpression "pkgs.chromium";
+      description = "Chromium-based browser that runs the web apps.";
+    };
+
+    desktopCommand = lib.mkOption {
+      type = lib.types.str;
+      default =
+        if config.thisMachine.hasRole."media-center"
+        then "${pkgs.kdePackages.plasma-workspace}/libexec/plasma-dbus-run-session-if-needed ${pkgs.kdePackages.plasma-bigscreen}/bin/plasma-bigscreen-wayland"
+        else "${pkgs.kdePackages.plasma-workspace}/libexec/plasma-dbus-run-session-if-needed ${pkgs.kdePackages.plasma-workspace}/bin/startplasma-wayland";
+      defaultText = "Plasma Bigscreen on media-center machines, Plasma otherwise";
+      description = "Desktop session started by Steam's \"Switch to Desktop\".";
+    };
+
+    webApps = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule webAppModule);
+      default = { };
+      description = "Web apps shown in Steam's library, each in its own browser profile. The attribute name is the name Steam shows.";
+    };
+
+    shortcuts = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule shortcutModule);
+      default = { };
+      description = "Other programs shown in Steam's library. The attribute name is the name Steam shows.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = config.programs.steam.gamescopeSession.enable;
+        message = "steam-tv needs programs.steam.gamescopeSession.enable (it runs steam-gamescope)";
+      }
+      {
+        assertion = lib.length (lib.attrNames (lib.intersectAttrs cfg.webApps cfg.shortcuts)) == 0;
+        message = "steam-tv: a name cannot be both a web app and a shortcut";
+      }
+    ];
+
+    services.displayManager.sessionPackages = [ sessionPackage ];
+
+    environment.systemPackages = launchers ++ [
+      session
+      sessionSelect
+      syncShortcuts
+      returnToGamingMode
+    ];
+  };
+}

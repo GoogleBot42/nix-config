@@ -19,6 +19,8 @@ in
     ./mount-samba.nix
     ./udev.nix
     ./virtualisation.nix
+    ./steam-tv
+    ./autosleep
   ];
 
   options.de = {
