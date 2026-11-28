@@ -147,11 +147,10 @@ let
   };
 
   # Guest VLAN (the Planet Express Lobby SSID): Internet only. Guests reach
-  # the router for DHCP, DNS and ping and nothing else, no other VLAN at all,
-  # and no private or carrier address through the WANs (the cable modem's
-  # management page and the cell modem's NAT side sit behind them). Leases
-  # are short because guests come and go. Client-to-client isolation on the
-  # SSID itself is the access points' job (controller setting).
+  # the router for DHCP, DNS and ping and nothing else, and no other VLAN at
+  # all. Leases are short because guests come and go. Client-to-client
+  # isolation on the SSID itself is the access points' job (controller
+  # setting).
   guest = {
     vlanId = 17;
     router = "192.168.17.1";
@@ -162,8 +161,10 @@ let
     leaseTime = "2h";
   };
   guestCidr = "${guest.router}/${toString guest.prefixLength}";
-  # Addresses a guest must never be forwarded to through a WAN interface:
-  # RFC 1918, the CGNAT range (the cell modem's tunnel side), link-local.
+  # Addresses that are never on the public Internet, yet sit behind the WAN
+  # interfaces: the cable modem's management page, the cell modem's NAT side
+  # inside the tunnel, whatever the ISP exposes upstream. Nothing but the
+  # admin VLAN is forwarded to them: RFC 1918, the CGNAT range, link-local.
   nonPublicCidrs = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "100.64.0.0/10" "169.254.0.0/16" ];
 
   # The bridge between this host and the VPN container. The host is only a
@@ -813,18 +814,20 @@ in
         iifname "${vpnBridge}" drop
         oifname "${vpnBridge}" drop
 
-        # Only the main VLAN is allowed to initiate Internet access. IoT and
-        # management have no WAN forward rule, so they remain local-only unless a
-        # future rule explicitly grants egress. Which WAN carries it is decided
-        # by routing (the failover watchdog), not here.
-        iifname ${nftStringSet [ mainIf adminIf ]} oifname @wan_ifaces accept
+        # "Internet access" means the public Internet: the WANs are not a way
+        # to the private addresses behind them (the cable modem's management
+        # page, the cell modem's NAT side inside the tunnel, the ISP's own
+        # private space). Only the admin VLAN may go there. Stated once,
+        # before every WAN accept, so each of them inherits it.
+        iifname != "${adminIf}" oifname @wan_ifaces ip daddr @non_public4 drop
 
-        # Guests reach the public Internet and nothing else. The WAN side has
-        # private addresses of its own (the cable modem's management page,
-        # the cell modem's NAT inside the tunnel), so those are dropped
-        # before the WAN accept; no other VLAN is ever an output for them.
-        iifname "${guestIf}" oifname @wan_ifaces ip daddr @non_public4 drop
-        iifname "${guestIf}" oifname @wan_ifaces accept
+        # Main, admin and guest may initiate Internet access. IoT and
+        # management have no WAN forward rule, so they remain local-only unless
+        # a future rule explicitly grants egress. Which WAN carries it is
+        # decided by routing (the failover watchdog), not here. Guests reach
+        # the Internet and nothing else: no other VLAN is ever an output for
+        # them.
+        iifname ${nftStringSet [ mainIf adminIf guestIf ]} oifname @wan_ifaces accept
 
         # The admin VLAN may open connections to any other VLAN by address.
         # Only replies flow back (conntrack); nothing initiates towards it.

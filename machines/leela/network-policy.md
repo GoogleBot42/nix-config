@@ -17,7 +17,7 @@ the admin VLAN, the PIA VLAN and the guest VLAN are the additions to it.
 | Cell | `vlan-cell` | `192.168.14.1/24` | `192.168.14.1` | `192.168.14.2` only | VLAN 14 on the trunk. Home of the UniFi 5G Backup modem; one DHCP address so the GRE endpoint is fixed. IPv4-only. |
 | Admin | `vlan-admin` | `192.168.15.1/24` | `192.168.15.1` | `192.168.15.100`-`192.168.15.249` | VLAN 15 on the trunk; the Infosphere SSID. May open connections to every other VLAN by address. IPv4-only. |
 | PIA | `vlan-pia` | `192.168.16.1/24` | none (`192.168.16.1` is the VPN container) | `192.168.16.100`-`192.168.16.249` | VLAN 16 on the trunk; the Panama Wormhole SSID. Not an interface of the router: it lives inside the PIA VPN container, which is its only gateway. Everything goes through the PIA tunnel; nothing reaches the LANs. IPv4-only. |
-| Guest | `vlan-guest` | `192.168.17.1/24` | `192.168.17.1` | `192.168.17.100`-`192.168.17.249` (2 h leases) | VLAN 17 on the trunk; the Planet Express Lobby SSID. Public Internet only: DHCP, DNS and ping from the router, no other VLAN, no private address through the WANs. IPv4-only. |
+| Guest | `vlan-guest` | `192.168.17.1/24` | `192.168.17.1` | `192.168.17.100`-`192.168.17.249` (2 h leases) | VLAN 17 on the trunk; the Planet Express Lobby SSID. Public Internet only: DHCP, DNS and ping from the router, no other VLAN. IPv4-only. |
 | VPN bridge | `br-vpn` | `10.100.0.1/24` | `10.100.0.1` | n/a | Host side of the PIA VPN container (`10.100.0.2`). Never forwarded. |
 | Cell tunnel | `gre-cell` | `100.127.125.128/31` | `100.127.125.129` | n/a | GRE to the modem (`192.168.14.1` ↔ `192.168.14.2`), MTU 1400. Carries the default route only while failed over. |
 
@@ -85,19 +85,15 @@ this is what keeps TCP working at MTU 1400).
 Allowed forwarding:
 
 - Established/related return traffic.
-- New traffic from `br-main` or `vlan-admin` to either WAN interface (`wan`
-  or `gre-cell`). Which one carries it is a routing decision made by the
-  failover watchdog, not a firewall one.
+- New traffic from `br-main`, `vlan-admin` or `vlan-guest` to either WAN
+  interface (`wan` or `gre-cell`). Which one carries it is a routing decision
+  made by the failover watchdog, not a firewall one. For every source but
+  `vlan-admin` this means the public Internet only: see the non-public drop
+  under blocked forwarding.
 - New traffic from `vlan-admin` to any other VLAN (`br-main`, `vlan-iot`,
   `vlan-management`, `vlan-cell`). Only replies come back; nothing on those
   VLANs can initiate towards the admin VLAN, and broadcast or discovery
   traffic (mDNS, SSDP, Wake-on-LAN) does not cross.
-- New traffic from `vlan-guest` to either WAN interface, except to private,
-  CGNAT and link-local destinations (`10/8`, `172.16/12`, `192.168/16`,
-  `100.64/10`, `169.254/16`), which are dropped first: the cable modem's
-  management page and the cell modem's NAT side live behind the WANs and are
-  not for guests. The admin VLAN does not reach the guest VLAN either; there
-  is nothing there to administer.
 - The modem (`192.168.14.2`) to the cable WAN, for its own eSIM, UniFi
   Mobility and firmware traffic.
 - The modem to the UniFi controller on s0: TCP 8080 (inform) and 6789
@@ -112,12 +108,23 @@ Blocked forwarding:
 - Anything entering or leaving `br-vpn`, stated before every accept rule.
   The PIA VLAN never appears in this chain at all: its interface is inside
   the VPN container (see below).
+- Private, CGNAT and link-local destinations through either WAN interface
+  (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `169.254/16`) from every
+  source except `vlan-admin`, dropped before any WAN accept. The WANs lead to
+  private addresses of their own (the cable modem's management page at
+  `192.168.100.1`, the cell modem's NAT side inside the tunnel, whatever the
+  ISP exposes upstream), and "Internet access" does not include them. The
+  admin VLAN is the one network allowed there, consistent with its role.
+  Reaching the cable modem's page from the admin VLAN additionally needs an
+  on-link route to `192.168.100.1` on `wan`, which this configuration does
+  not have; without it the ISP's gateway swallows the packet.
 - New IoT-to-WAN and management-to-WAN traffic.
 - IoT-to-main, IoT-to-management, management-to-main, and management-to-IoT
   traffic unless a future explicit rule is added.
-- Guest traffic to any VLAN, in either direction. Isolation between guests
-  on the same SSID is not a router matter: it is the access points' client
-  isolation setting in the UniFi controller.
+- Guest traffic to any VLAN, in either direction; the admin VLAN does not
+  reach the guest VLAN either, there is nothing there to administer.
+  Isolation between guests on the same SSID is not a router matter: it is
+  the access points' client isolation setting in the UniFi controller.
 - All other new WAN-to-LAN traffic.
 
 The OpenWrt config also carried `Allow-IPSec-ESP` and `Allow-ISAKMP` WAN→LAN
