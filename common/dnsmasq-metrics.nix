@@ -3,9 +3,10 @@
 # dnsmasq metrics for the fleet scraper, through node_exporter's textfile
 # collector, on any host that runs dnsmasq: the DHCP lease table (one series
 # per lease, labelled like dnsmasq_exporter's so dashboards work with either,
-# plus the dnsmasq network the address belongs to) and the DNS cache counters
-# dnsmasq publishes over CHAOS-class TXT queries. Riding on node_exporter
-# keeps it to the one scraped port the tailnet ACL already opens.
+# plus the dnsmasq network the address belongs to and the MAC's registered
+# vendor) and the DNS cache counters dnsmasq publishes over CHAOS-class TXT
+# queries. Riding on node_exporter keeps it to the one scraped port the
+# tailnet ACL already opens.
 
 let
   cfg = config.services.dnsmasq;
@@ -64,12 +65,24 @@ let
   hostTable = table "hosts" hostLines;
   recordTable = table "records" recordLines;
 
+  # "oui vendor" per IEEE MA-L assignment, so a lease whose client sends no
+  # hostname (consoles, most Android phones, bare ESP firmware) still says
+  # what it is. Only the 24-bit blocks: the smaller MA-M/MA-S blocks are not
+  # in hwdata, and a MAC from one of them is simply left without a vendor.
+  ouiTable = pkgs.runCommand "dnsmasq-oui" { } ''
+    ${pkgs.gawk}/bin/awk -F'\t+' '
+      $1 ~ /^[0-9A-F][0-9A-F]-[0-9A-F][0-9A-F]-[0-9A-F][0-9A-F] +\(hex\)/ {
+        oui = tolower(substr($1, 1, 8)); gsub(/-/, ":", oui)
+        print oui, $NF
+      }' ${pkgs.hwdata}/share/hwdata/oui.txt > $out
+  '';
+
   probe = pkgs.writeShellScript "dnsmasq-probe" ''
     set -u
     PATH="${lib.makeBinPath [ pkgs.coreutils pkgs.gawk pkgs.dnsutils ]}"
 
     if [ -r "${leaseFile}" ]; then
-      awk -v ranges="${rangeTable}" -v hosts="${hostTable}" -v records="${recordTable}" '
+      awk -v ranges="${rangeTable}" -v hosts="${hostTable}" -v records="${recordTable}" -v ouis="${ouiTable}" '
         function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
         function ip2n(s, a) { split(s, a, "."); return ((a[1] * 256 + a[2]) * 256 + a[3]) * 256 + a[4] }
         function network(ip, i, n) {
@@ -78,6 +91,15 @@ let
             if (and(n, rmask[i]) == and(rnet[i], rmask[i])) return rname[i]
           return ""
         }
+        # A locally administered MAC (second-lowest bit of the first octet)
+        # is a privacy-randomised one with no vendor behind it.
+        function vendor(mac, oui) {
+          mac = tolower(mac)
+          if (mac !~ /^[0-9a-f][0-9a-f](:[0-9a-f][0-9a-f])+$/) return ""
+          if (and(strtonum("0x" substr(mac, 1, 2)), 2)) return "randomized"
+          oui = substr(mac, 1, 8)
+          return (oui in byOui) ? byOui[oui] : ""
+        }
         BEGIN {
           while ((getline line < ranges) > 0) {
             split(line, f, " "); nranges++
@@ -85,6 +107,7 @@ let
           }
           while ((getline line < hosts) > 0) { split(line, f, " "); byMac[f[1]] = f[2] }
           while ((getline line < records) > 0) { split(line, f, " "); byIp[f[1]] = f[2] }
+          while ((getline line < ouis) > 0) { byOui[substr(line, 1, 8)] = substr(line, 10) }
         }
         NF >= 4 && $1 ~ /^[0-9]+$/ {
           n++
@@ -93,8 +116,8 @@ let
             if (tolower($2) in byMac) name = byMac[tolower($2)]
             else if ($3 in byIp) name = byIp[$3]
           }
-          printf "dnsmasq_lease_expiry{mac_addr=\"%s\",ip_addr=\"%s\",computer_name=\"%s\",client_id=\"%s\",network=\"%s\"} %s\n",
-            esc($2), esc($3), esc(name), esc($5), esc(network($3)), $1
+          printf "dnsmasq_lease_expiry{mac_addr=\"%s\",ip_addr=\"%s\",computer_name=\"%s\",client_id=\"%s\",network=\"%s\",vendor=\"%s\"} %s\n",
+            esc($2), esc($3), esc(name), esc($5), esc(network($3)), esc(vendor($2)), $1
         }
         END { printf "dnsmasq_leases %d\n", n }
       ' "${leaseFile}"

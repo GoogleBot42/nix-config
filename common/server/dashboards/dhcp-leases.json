@@ -24,7 +24,7 @@
       },
       {
         "name": "search",
-        "label": "Filter (regex on host, network, address or MAC)",
+        "label": "Filter (regex on host, vendor, network, address or MAC)",
         "type": "textbox",
         "query": ".*",
         "current": { "text": ".*", "value": ".*" }
@@ -79,7 +79,7 @@
       "datasource": { "type": "prometheus", "uid": "victoriametrics" },
       "targets": [{
         "refId": "A",
-        "expr": "dnsmasq_lease_expiry{instance=\"$instance\", computer_name=~\"$search\"} or dnsmasq_lease_expiry{instance=\"$instance\", mac_addr=~\"$search\"} or dnsmasq_lease_expiry{instance=\"$instance\", ip_addr=~\"$search\"} or dnsmasq_lease_expiry{instance=\"$instance\", network=~\"$search\"}",
+        "expr": "dnsmasq_lease_expiry{instance=\"$instance\", computer_name=~\"$search\"} or dnsmasq_lease_expiry{instance=\"$instance\", mac_addr=~\"$search\"} or dnsmasq_lease_expiry{instance=\"$instance\", vendor=~\"$search\"} or dnsmasq_lease_expiry{instance=\"$instance\", ip_addr=~\"$search\"} or dnsmasq_lease_expiry{instance=\"$instance\", network=~\"$search\"}",
         "format": "table",
         "instant": true
       }],
@@ -88,8 +88,8 @@
           "id": "organize",
           "options": {
             "excludeByName": { "Time": true, "__name__": true, "job": true, "instance": true },
-            "indexByName": { "computer_name": 0, "network": 1, "ip_addr": 2, "mac_addr": 3, "Value": 4, "client_id": 5 },
-            "renameByName": { "computer_name": "Host", "network": "Network", "ip_addr": "Address", "mac_addr": "MAC", "Value": "Lease expires", "client_id": "Client id" }
+            "indexByName": { "computer_name": 0, "vendor": 1, "network": 2, "ip_addr": 3, "mac_addr": 4, "Value": 5, "client_id": 6 },
+            "renameByName": { "computer_name": "Host", "vendor": "Vendor", "network": "Network", "ip_addr": "Address", "mac_addr": "MAC", "Value": "Lease expires", "client_id": "Client id" }
           }
         },
         {
@@ -105,7 +105,7 @@
           "id": "organize",
           "options": {
             "excludeByName": { "Lease expires": true },
-            "indexByName": { "Host": 0, "Network": 1, "Address": 2, "MAC": 3, "Expires": 4, "Client id": 5 }
+            "indexByName": { "Host": 0, "Vendor": 1, "Network": 2, "Address": 3, "MAC": 4, "Expires": 5, "Client id": 6 }
           }
         }
       ],
