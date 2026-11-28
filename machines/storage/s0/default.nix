@@ -73,23 +73,45 @@
     openFirewall = false; # All nginx services are internal
     virtualHosts =
       let
-        mkHost = external: config:
+        mkHost = external: locations:
           {
             ${external} = {
               useACMEHost = "s0.neet.dev"; # Use wildcard cert
               forceSSL = true;
-              locations."/" = config;
+              inherit locations;
             };
           };
+        proxyLocation = internal: {
+          proxyPass = internal;
+          proxyWebsockets = true;
+        };
         mkVirtualHost = external: internal:
-          mkHost external {
-            proxyPass = internal;
-            proxyWebsockets = true;
-          };
+          mkHost external { "/" = proxyLocation internal; };
+        # A proxied app whose entry documents must never be served from the
+        # client's cache. ASP.NET apps served out of the Nix store derive their
+        # static-file ETag from the 1970 store mtime and the file length, so a new
+        # release whose index.html keeps its length answers 304 to the old ETag and
+        # leaves clients on an index.html whose bundle URLs no longer exist.
+        mkFreshIndexHost = external: internal: indexPaths:
+          mkHost external ({ "/" = proxyLocation internal; } // lib.genAttrs
+            (map (p: "= ${p}") indexPaths)
+            (_: {
+              proxyPass = internal;
+              extraConfig = ''
+                proxy_set_header If-None-Match "";
+                proxy_set_header If-Modified-Since "";
+                proxy_hide_header ETag;
+                proxy_hide_header Last-Modified;
+                proxy_hide_header Cache-Control;
+                add_header Cache-Control "no-store";
+              '';
+            }));
         mkStaticHost = external: static:
           mkHost external {
-            root = static;
-            tryFiles = "$uri /index.html ";
+            "/" = {
+              root = static;
+              tryFiles = "$uri /index.html ";
+            };
           };
       in
       lib.mkMerge [
@@ -100,7 +122,7 @@
         (mkVirtualHost "prowlarr.s0.neet.dev" "http://servarr.containers:9696")
         (mkVirtualHost "transmission.s0.neet.dev" "http://transmission.containers:8080")
         (mkVirtualHost "unifi.s0.neet.dev" "https://localhost:8443")
-        (mkVirtualHost "jellyfin.s0.neet.dev" "http://localhost:8096")
+        (mkFreshIndexHost "jellyfin.s0.neet.dev" "http://localhost:8096" [ "/web/" "/web/index.html" ])
         (mkStaticHost "s0.neet.dev" config.services.dashy.finalDrv)
         {
           # Landing page LAN redirect
