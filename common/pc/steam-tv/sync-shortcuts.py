@@ -78,6 +78,14 @@ def sync(path, apps, remove):
     print(f"{path}: {len(apps)} managed + {len(kept)} user shortcuts")
 
 
+def vdf_set(mapping, key, value):
+    """Assign in a VDFDict: plain assignment there appends a duplicate key."""
+    if key in mapping:
+        mapping[(0, key)] = value
+    else:
+        mapping[key] = value
+
+
 def sync_steam_input(path, apps):
     """Per-app Steam Input switch, as Steam's "Disable Steam Input" writes it.
 
@@ -96,7 +104,7 @@ def sync_steam_input(path, apps):
         entry = app_store.setdefault(str(appid(app["Exe"], app["AppName"])), vdf.VDFDict())
         wanted = str(app["SteamInput"])
         if entry.get("UseSteamControllerConfig") != wanted:
-            entry["UseSteamControllerConfig"] = wanted
+            vdf_set(entry, "UseSteamControllerConfig", wanted)
             changed = True
     if not changed:
         return
@@ -132,19 +140,76 @@ def sync_artwork(grid_dir, apps):
             copy_if_different(os.path.join(app["artwork"], filename), base + suffix + ".png")
 
 
+FALLBACK_TEMPLATE = "wasd.vdf"  # Valve's "Keyboard (WASD) and Mouse", for every controller type
+
+
+def desktop_template(steam_root, controller_type):
+    """Valve's desktop preset for this controller type, made available as a layout template.
+
+    A configset entry can only name a file in controller_base/templates, and
+    the desktop presets live one directory up, so each one is copied in under
+    a steam-tv name. Types without a preset get Valve's keyboard-and-mouse template.
+    """
+    preset = os.path.join(steam_root, "controller_base", f"desktop_{controller_type}.vdf")
+    if not os.path.exists(preset):
+        return FALLBACK_TEMPLATE
+    name = f"steam-tv-desktop_{controller_type}.vdf"
+    copy_if_different(preset, os.path.join(steam_root, "controller_base", "templates", name))
+    return name
+
+
+def sync_layouts(config_dir, apps, controller_types, steam_root):
+    """Per-controller-type layout choice for each app, as Steam's layout picker records it.
+
+    Steam keys non-Steam shortcuts by their lowercased name. Apps wanting the
+    desktop layout get Valve's preset; the rest keep whatever is chosen in Steam.
+    """
+    os.makedirs(config_dir, exist_ok=True)
+    for controller_type in controller_types:
+        path = os.path.join(config_dir, f"configset_controller_{controller_type}.vdf")
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = vdf.loads(f.read(), mapper=vdf.VDFDict)
+        except FileNotFoundError:
+            data = vdf.VDFDict()
+        entries = data.setdefault("controller_config", vdf.VDFDict())
+        changed = False
+        for app in apps:
+            if app["Controller"] != "desktop":
+                continue
+            key = app["AppName"].lower()
+            template = desktop_template(steam_root, controller_type)
+            current = entries.get(key)
+            if current is not None and dict(current) == {"template": template}:
+                continue
+            vdf_set(entries, key, vdf.VDFDict([("template", template)]))
+            changed = True
+        if not changed:
+            continue
+        tmp = path + ".steam-tv.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(vdf.dumps(data, pretty=True))
+        os.replace(tmp, path)
+        print(f"{path}: desktop layout set")
+
+
 def main():
     with open(sys.argv[1]) as f:
         declared = json.load(f)
     apps = declared["shortcuts"]
     remove = set(declared["remove"])
-    steam = os.path.expanduser("~/.local/share/Steam/userdata")
-    for config_dir in sorted(glob.glob(os.path.join(steam, "*", "config"))):
+    steam_root = os.path.expanduser("~/.local/share/Steam")
+    for config_dir in sorted(glob.glob(os.path.join(steam_root, "userdata", "*", "config"))):
         account = os.path.basename(os.path.dirname(config_dir))
         if account == "0":  # placeholder for "no account", never a real login
             continue
         sync(os.path.join(config_dir, "shortcuts.vdf"), apps, remove)
         sync_artwork(os.path.join(config_dir, "grid"), apps)
         sync_steam_input(os.path.join(config_dir, "localconfig.vdf"), apps)
+        sync_layouts(
+            os.path.join(steam_root, "steamapps", "common", "Steam Controller Configs", account, "config"),
+            apps, declared["controllerTypes"], steam_root,
+        )
 
 
 if __name__ == "__main__":

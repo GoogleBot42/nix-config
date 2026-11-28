@@ -21,9 +21,30 @@ import sys
 import time
 
 import evdev
+from evdev import ecodes
 
 IDLE_SECONDS = int(sys.argv[1]) * 60
 POLL_SECONDS = 15
+
+# Steam Input's virtual gamepad re-sends its stick and trigger positions
+# continuously while a game runs, so for those axes only a real deflection
+# counts; buttons, mouse motion, D-pads and touch surfaces always count.
+STICK_AXES = {ecodes.ABS_X, ecodes.ABS_Y, ecodes.ABS_RX, ecodes.ABS_RY}
+TRIGGER_AXES = {ecodes.ABS_Z, ecodes.ABS_RZ}
+STICK_DEFLECTION = 8000  # of 32767
+TRIGGER_PULL = 32  # of 255
+
+
+def is_activity(event):
+    if event.type in (ecodes.EV_KEY, ecodes.EV_REL):
+        return True
+    if event.type == ecodes.EV_ABS:
+        if event.code in STICK_AXES:
+            return abs(event.value) >= STICK_DEFLECTION
+        if event.code in TRIGGER_AXES:
+            return event.value >= TRIGGER_PULL
+        return True
+    return False
 
 
 def run(*argv):
@@ -128,12 +149,11 @@ def main():
             continue
         for dev in ready:
             try:
-                for _event in dev.read():
-                    pass
+                if any(is_activity(event) for event in dev.read()):
+                    last_activity = time.monotonic()
             except OSError:
                 devices.pop(dev.path, None)
-            last_activity = time.monotonic()
-        if ready or time.monotonic() - last_activity < IDLE_SECONDS:
+        if time.monotonic() - last_activity < IDLE_SECONDS:
             continue
         reason = busy_reason()
         if reason:

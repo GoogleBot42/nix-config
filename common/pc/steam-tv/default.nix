@@ -71,14 +71,17 @@ let
         icon = if artwork == null then "" else "${artwork}/icon.png";
         artwork = if artwork == null then null else "${artwork}";
         LaunchOptions = "";
-        # Steam's per-app switch: 0 = Steam Input off, 2 = Steam's default (on)
-        SteamInput = if app.controller == "desktop" then 0 else 2;
+        # Steam's per-app Steam Input switch stays at its default (2 = on):
+        # the layout choice below is what changes what the app sees
+        SteamInput = 2;
+        Controller = app.controller;
       })
     (cfg.webApps // cfg.shortcuts);
 
   shortcutsJson = pkgs.writeText "steam-tv-shortcuts.json" (builtins.toJSON {
     shortcuts = shortcutEntries;
     remove = cfg.removeShortcuts;
+    controllerTypes = cfg.controllerTypes;
   });
 
   syncShortcuts = pkgs.writers.writePython3Bin "steam-tv-sync-shortcuts"
@@ -212,13 +215,13 @@ let
     };
   };
 
-  # Steam Input hands an app an emulated gamepad; a Steam Controller with
-  # Steam Input switched off for the app keeps its desktop mouse-and-keyboard
-  # layout instead, which is what a browser needs.
+  # Steam Input hands an app an emulated gamepad unless a layout is chosen
+  # for it; "desktop" picks Valve's Desktop Configuration preset, the mouse
+  # and keyboard layout a browser needs.
   controllerOption = default: lib.mkOption {
     type = lib.types.enum [ "gamepad" "desktop" ];
     inherit default;
-    description = "What the controller is inside the app: an emulated gamepad, or the desktop mouse-and-keyboard layout.";
+    description = "Layout Steam Input applies inside the app: Steam's gamepad default, or Valve's desktop (mouse and keyboard) preset.";
   };
 
   shortcutModule = {
@@ -279,6 +282,12 @@ in
       type = lib.types.attrsOf (lib.types.submodule shortcutModule);
       default = { };
       description = "Other programs shown in Steam's library. The attribute name is the name Steam shows.";
+    };
+
+    controllerTypes = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ "steamcontroller_gordon" "triton" "neptune" "xboxone" "xbox360" "ps4" "ps5" "generic" ];
+      description = "Steam controller types the layout choice is written for (the suffix of Steam's configset_controller_*.vdf files).";
     };
 
     removeShortcuts = lib.mkOption {
