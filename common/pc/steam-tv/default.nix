@@ -84,6 +84,7 @@ let
     controllerTypes = cfg.controllerTypes;
     # interpolation, not toString: the files must be in the closure
     desktopLayouts = lib.mapAttrs (_: path: "${path}") cfg.desktopLayouts;
+    desktopPresetAliases = cfg.desktopPresetAliases;
   });
 
   syncShortcuts = pkgs.writers.writePython3Bin "steam-tv-sync-shortcuts"
@@ -304,6 +305,15 @@ in
         steamcontroller_gordon = ./desktop_steamcontroller_gordon.vdf;
       };
       description = "Desktop layout file per controller type, used instead of Valve's controller_base/desktop_<type>.vdf preset.";
+    };
+
+    desktopPresetAliases = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = {
+        # Steam gives the 2026 Steam Controller the Deck's layouts
+        triton = "neptune";
+      };
+      description = "Controller types that take Valve's desktop preset of another type.";
     };
 
     removeShortcuts = lib.mkOption {

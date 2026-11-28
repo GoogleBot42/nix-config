@@ -54,27 +54,33 @@
       steamInputGamepadMap = pkgs.writeText "steam-input-gamepad.json" (builtins.toJSON {
         name = "Steam Input Gamepad";
         idmatcher = "Steam Controller";
+        # SDL numbers the emulated pad's buttons in kernel order:
+        # A B X Y LB RB View Menu Guide L3 R3
         mapping = {
-          KEY_BUTTON_0 = "enter"; # A
-          KEY_BUTTON_1 = { short = "back"; long = "home"; }; # B
+          KEY_BUTTON_0 = "enter"; # A: select
+          KEY_BUTTON_1 = { short = "back"; long = "home"; }; # B: back, hold for home
           KEY_BUTTON_2 = "play_pause"; # X
-          KEY_BUTTON_3 = "search"; # Y
-          KEY_BUTTON_4 = "seek_backward"; # LB
-          KEY_BUTTON_5 = "seek_forward"; # RB
-          KEY_BUTTON_6 = "back"; # back / view
-          KEY_BUTTON_7 = "home"; # start / menu
+          KEY_BUTTON_3 = "toggle_subtitles"; # Y: captions on/off
+          KEY_BUTTON_4 = "cycle_audio"; # LB: next audio track
+          KEY_BUTTON_5 = "cycle_subtitles"; # RB: next subtitle track
+          KEY_BUTTON_6 = "search"; # View
+          KEY_BUTTON_7 = "home"; # Menu
+          KEY_BUTTON_9 = "stop"; # L3
+          KEY_BUTTON_10 = "host:fullscreen"; # R3
           KEY_HAT_UP = "up";
           KEY_HAT_DOWN = "down";
           KEY_HAT_LEFT = "left";
           KEY_HAT_RIGHT = "right";
-          KEY_AXIS_0_UP = "left"; # left stick
+          KEY_AXIS_0_UP = "left"; # left stick: navigate
           KEY_AXIS_0_DOWN = "right";
           KEY_AXIS_1_UP = "up";
           KEY_AXIS_1_DOWN = "down";
-          KEY_AXIS_4_UP = "increase_volume"; # right stick
+          KEY_AXIS_3_UP = "step_backward"; # right stick left/right: small skips
+          KEY_AXIS_3_DOWN = "step_forward";
+          KEY_AXIS_4_UP = "increase_volume"; # right stick up/down: volume
           KEY_AXIS_4_DOWN = "decrease_volume";
-          KEY_AXIS_2_UP = "step_backward"; # left trigger
-          KEY_AXIS_5_UP = "step_forward"; # right trigger
+          KEY_AXIS_2_UP = "seek_backward"; # left trigger: rewind
+          KEY_AXIS_5_UP = "seek_forward"; # right trigger: fast forward
         };
       });
       jellyfinTv = pkgs.writeShellScript "jellyfin-desktop-tv" ''

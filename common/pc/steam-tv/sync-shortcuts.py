@@ -143,23 +143,59 @@ def sync_artwork(grid_dir, apps):
 FALLBACK_TEMPLATE = "wasd.vdf"  # Valve's "Keyboard (WASD) and Mouse", for every controller type
 
 
-def desktop_template(steam_root, controller_type, layouts):
+def desktop_template(steam_root, controller_type, layouts, aliases):
     """The desktop layout for this controller type, made available as a layout template.
 
     A configset entry can only name a file in controller_base/templates, so
     the layout is copied in under a steam-tv name: a layout shipped with the
     config where there is one, otherwise Valve's desktop preset from one
-    directory up. Types with neither get Valve's keyboard-and-mouse template.
+    directory up, for this type or for the type it borrows layouts from.
+    Types with none of these get Valve's keyboard-and-mouse template.
     """
-    preset = layouts.get(controller_type) or os.path.join(steam_root, "controller_base", f"desktop_{controller_type}.vdf")
-    if not os.path.exists(preset):
+    base = os.path.join(steam_root, "controller_base")
+    candidates = [
+        layouts.get(controller_type),
+        os.path.join(base, f"desktop_{controller_type}.vdf"),
+        os.path.join(base, f"desktop_{aliases.get(controller_type, controller_type)}.vdf"),
+    ]
+    preset = next((p for p in candidates if p and os.path.exists(p)), None)
+    if preset is None:
         return FALLBACK_TEMPLATE
     name = f"steam-tv-desktop_{controller_type}.vdf"
     copy_if_different(preset, os.path.join(steam_root, "controller_base", "templates", name))
     return name
 
 
-def sync_layouts(config_dir, apps, controller_types, layouts, steam_root):
+def drop_device_choices(config_dir, apps):
+    """Forget layouts picked for a specific controller (configset_<serial>.vdf).
+
+    Steam records a pick made while a particular controller is connected in
+    that controller's own configset, which outranks the per-type one; the
+    declared layout is meant to win, so those entries go.
+    """
+    managed = {app["AppName"].lower() for app in apps if app["Controller"] == "desktop"}
+    for path in glob.glob(os.path.join(config_dir, "configset_*.vdf")):
+        name = os.path.basename(path)
+        if name.startswith("configset_controller_") or name == "configset_Awaiting_Logon.vdf":
+            continue
+        with open(path, encoding="utf-8") as f:
+            data = vdf.loads(f.read(), mapper=vdf.VDFDict, merge_duplicate_keys=False)
+        entries = data.get("controller_config")
+        if entries is None:
+            continue
+        stale = [key for key in entries if key in managed]
+        if not stale:
+            continue
+        for key in stale:
+            del entries[key]
+        tmp = path + ".steam-tv.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(vdf.dumps(data, pretty=True))
+        os.replace(tmp, path)
+        print(f"{path}: dropped per-controller picks for {', '.join(stale)}")
+
+
+def sync_layouts(config_dir, apps, controller_types, layouts, aliases, steam_root):
     """Per-controller-type layout choice for each app, as Steam's layout picker records it.
 
     Steam keys non-Steam shortcuts by their lowercased name. Apps wanting the
@@ -179,7 +215,7 @@ def sync_layouts(config_dir, apps, controller_types, layouts, steam_root):
             if app["Controller"] != "desktop":
                 continue
             key = app["AppName"].lower()
-            template = desktop_template(steam_root, controller_type, layouts)
+            template = desktop_template(steam_root, controller_type, layouts, aliases)
             current = entries.get(key)
             if current is not None and dict(current) == {"template": template}:
                 continue
@@ -192,6 +228,7 @@ def sync_layouts(config_dir, apps, controller_types, layouts, steam_root):
             f.write(vdf.dumps(data, pretty=True))
         os.replace(tmp, path)
         print(f"{path}: desktop layout set")
+    drop_device_choices(config_dir, apps)
 
 
 def main():
@@ -209,7 +246,7 @@ def main():
         sync_steam_input(os.path.join(config_dir, "localconfig.vdf"), apps)
         sync_layouts(
             os.path.join(steam_root, "steamapps", "common", "Steam Controller Configs", account, "config"),
-            apps, declared["controllerTypes"], declared["desktopLayouts"], steam_root,
+            apps, declared["controllerTypes"], declared["desktopLayouts"], declared["desktopPresetAliases"], steam_root,
         )
 
 
