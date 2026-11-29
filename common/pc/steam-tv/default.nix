@@ -75,6 +75,7 @@ let
         # the layout choice below is what changes what the app sees
         SteamInput = 2;
         Controller = app.controller;
+        Layouts = lib.mapAttrs (_: path: "${path}") app.layouts;
       })
     (cfg.webApps // cfg.shortcuts);
 
@@ -212,6 +213,7 @@ let
         description = "Extra browser command line flags.";
       };
       controller = controllerOption "desktop";
+      layouts = layoutsOption;
       icon = lib.mkOption {
         type = lib.types.nullOr lib.types.path;
         default = null;
@@ -226,7 +228,13 @@ let
   controllerOption = default: lib.mkOption {
     type = lib.types.enum [ "gamepad" "desktop" ];
     inherit default;
-    description = "Layout Steam Input applies inside the app: Steam's gamepad default, or Valve's desktop (mouse and keyboard) preset.";
+    description = "Layout Steam Input applies inside the app: Steam's gamepad default, or Valve's desktop (mouse and keyboard) preset. A `layouts` entry for the controller type wins over this.";
+  };
+
+  layoutsOption = lib.mkOption {
+    type = lib.types.attrsOf lib.types.path;
+    default = { };
+    description = "Steam layout file per controller type for this app, for example built with steam-tv/layout.nix.";
   };
 
   shortcutModule = {
@@ -241,6 +249,7 @@ let
         description = "Set the fullscreen state on the app's first window, for apps that do not go fullscreen themselves.";
       };
       controller = controllerOption "gamepad";
+      layouts = layoutsOption;
       icon = lib.mkOption {
         type = lib.types.nullOr lib.types.path;
         default = null;

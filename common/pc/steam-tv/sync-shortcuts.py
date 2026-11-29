@@ -166,6 +166,14 @@ def desktop_template(steam_root, controller_type, layouts, aliases):
     return name
 
 
+def app_template(steam_root, controller_type, app):
+    """An app's own layout for this controller type, installed as a template."""
+    slug = app["AppName"].lower().replace(" ", "-")
+    name = f"steam-tv-{slug}_{controller_type}.vdf"
+    copy_if_different(app["Layouts"][controller_type], os.path.join(steam_root, "controller_base", "templates", name))
+    return name
+
+
 def drop_device_choices(config_dir, apps):
     """Forget layouts picked for a specific controller (configset_<serial>.vdf).
 
@@ -173,7 +181,7 @@ def drop_device_choices(config_dir, apps):
     that controller's own configset, which outranks the per-type one; the
     declared layout is meant to win, so those entries go.
     """
-    managed = {app["AppName"].lower() for app in apps if app["Controller"] == "desktop"}
+    managed = {app["AppName"].lower() for app in apps if app["Controller"] == "desktop" or app["Layouts"]}
     for path in glob.glob(os.path.join(config_dir, "configset_*.vdf")):
         name = os.path.basename(path)
         if name.startswith("configset_controller_") or name == "configset_Awaiting_Logon.vdf":
@@ -212,10 +220,13 @@ def sync_layouts(config_dir, apps, controller_types, layouts, aliases, steam_roo
         entries = data.setdefault("controller_config", vdf.VDFDict())
         changed = False
         for app in apps:
-            if app["Controller"] != "desktop":
-                continue
             key = app["AppName"].lower()
-            template = desktop_template(steam_root, controller_type, layouts, aliases)
+            if controller_type in app["Layouts"]:
+                template = app_template(steam_root, controller_type, app)
+            elif app["Controller"] == "desktop":
+                template = desktop_template(steam_root, controller_type, layouts, aliases)
+            else:
+                continue
             current = entries.get(key)
             if current is not None and dict(current) == {"template": template}:
                 continue

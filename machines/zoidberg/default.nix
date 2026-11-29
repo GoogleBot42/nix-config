@@ -61,11 +61,10 @@
           KEY_BUTTON_1 = { short = "back"; long = "home"; }; # B: back, hold for home
           KEY_BUTTON_2 = "play_pause"; # X
           KEY_BUTTON_3 = "toggle_subtitles"; # Y: captions on/off
-          # the web UI has no command that opens the track menus, only
-          # "next track"; the menus are reachable through the on-screen
-          # controls (D-pad up, then across to the CC or audio button)
-          KEY_BUTTON_4 = "cycle_audio"; # LB: next audio track
-          KEY_BUTTON_5 = "cycle_subtitles"; # RB: next subtitle track
+          # seek_* skip by the fixed lengths set in Jellyfin's playback
+          # settings; step_* would jump chapters, or episodes without them
+          KEY_BUTTON_4 = "seek_backward"; # LB
+          KEY_BUTTON_5 = "seek_forward"; # RB
           KEY_BUTTON_6 = "search"; # View
           KEY_BUTTON_7 = "home"; # Menu
           KEY_HAT_UP = "up";
@@ -76,14 +75,101 @@
           KEY_AXIS_0_DOWN = "right";
           KEY_AXIS_1_UP = "up";
           KEY_AXIS_1_DOWN = "down";
-          KEY_AXIS_3_UP = "step_backward"; # right stick left/right: small skips
-          KEY_AXIS_3_DOWN = "step_forward";
           KEY_AXIS_4_UP = "increase_volume"; # right stick up/down: volume
           KEY_AXIS_4_DOWN = "decrease_volume";
-          KEY_AXIS_2_UP = "seek_backward"; # left trigger: rewind
-          KEY_AXIS_5_UP = "seek_forward"; # right trigger: fast forward
+          # triggers deliberately unbound: SDL reports a trigger as an axis
+          # resting at its minimum, so a release never arrives as a key-up
+          # and the bound action repeats until the app is restarted
         };
       });
+      # Steam layout for Jellyfin on the 2026 Steam Controller: a plain
+      # gamepad except that the right pad is a mouse, with the right trigger
+      # clicking only while that pad is touched, and the triggers otherwise
+      # idle (their analogue travel made the player seek without end).
+      mkLayout = import ../../common/pc/steam-tv/layout.nix { inherit lib; };
+      jellyfinLayout = pkgs.writeText "jellyfin_neptune.vdf" (mkLayout {
+        title = "Jellyfin";
+        description = "Gamepad with the right pad as a mouse and the right trigger as its click";
+        controllerType = "controller_neptune";
+        groups = [
+          {
+            id = 0;
+            source = "button_diamond";
+            mode = "four_buttons";
+            inputs = {
+              button_a = "xinput_button A";
+              button_b = "xinput_button B";
+              button_x = "xinput_button X";
+              button_y = "xinput_button Y";
+            };
+          }
+          {
+            id = 1;
+            source = "dpad";
+            mode = "dpad";
+            inputs = {
+              dpad_north = "xinput_button DPAD_UP";
+              dpad_south = "xinput_button DPAD_DOWN";
+              dpad_east = "xinput_button DPAD_RIGHT";
+              dpad_west = "xinput_button DPAD_LEFT";
+            };
+          }
+          {
+            id = 2;
+            source = "left_trackpad";
+            mode = "dpad";
+            inputs = {
+              dpad_north = "xinput_button DPAD_UP";
+              dpad_south = "xinput_button DPAD_DOWN";
+              dpad_east = "xinput_button DPAD_RIGHT";
+              dpad_west = "xinput_button DPAD_LEFT";
+            };
+          }
+          {
+            id = 3;
+            source = "joystick";
+            mode = "joystick_move";
+            inputs.click = "xinput_button JOYSTICK_LEFT";
+            settings.deadzone_inner_radius = 7199;
+          }
+          {
+            id = 4;
+            source = "right_joystick";
+            mode = "joystick_move";
+            inputs.click = "xinput_button JOYSTICK_RIGHT";
+          }
+          {
+            id = 5;
+            source = "right_trackpad";
+            mode = "absolute_mouse";
+            inputs = {
+              click = "mouse_button LEFT";
+              touch = "mode_shift right_trigger 8";
+            };
+          }
+          { id = 6; source = "left_trigger"; mode = "trigger"; }
+          { id = 7; source = "right_trigger"; mode = "trigger"; }
+          {
+            id = 8;
+            source = "right_trigger";
+            mode = "trigger";
+            modeshift = true;
+            inputs.click = "mouse_button LEFT";
+          }
+          {
+            id = 9;
+            source = "switch";
+            mode = "switches";
+            inputs = {
+              button_escape = "xinput_button start";
+              button_menu = "xinput_button select";
+              left_bumper = "xinput_button shoulder_left";
+              right_bumper = "xinput_button shoulder_right";
+            };
+          }
+        ];
+      });
+
       jellyfinTv = pkgs.writeShellScript "jellyfin-desktop-tv" ''
         for maps in "$HOME"/.local/share/jellyfin-desktop/profiles/*/inputmaps; do
           [ -d "$maps" ] && install -m 644 ${steamInputGamepadMap} "$maps/steam-input-gamepad.json"
@@ -125,6 +211,7 @@
         Jellyfin = {
           command = "${jellyfinTv} --tv --fullscreen --platform xcb --scale-factor ${toString config.steam-tv.scale}";
           icon = "${pkgs.jellyfin-desktop}/share/icons/hicolor/scalable/apps/org.jellyfin.JellyfinDesktop.svg";
+          layouts.triton = jellyfinLayout;
         };
         FreeTube = {
           command = "${lib.getExe pkgs.freetube} --ozone-platform=x11 --force-device-scale-factor=${toString config.steam-tv.scale}";
@@ -146,6 +233,9 @@
 
   # The TV box idles with Jellyfin open and nothing playing most of the day
   autosleep.enable = true;
+  # Wake it from the LAN (deploys, remote access); the magic packet only
+  # ever reaches it from the local network, it cannot cross the router
+  networking.interfaces.enp13s0.wakeOnLan.enable = true;
 
   users.users.cris = {
     isNormalUser = true;
