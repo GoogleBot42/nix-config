@@ -25,7 +25,7 @@ in
     systemd.services.autosleep = {
       description = "Suspend when idle and nothing is playing";
       wantedBy = [ "multi-user.target" ];
-      path = [ pkgs.systemd pkgs.util-linux pkgs.pipewire ];
+      path = [ pkgs.systemd pkgs.util-linux pkgs.pipewire pkgs.coreutils pkgs.xinput ];
       serviceConfig = {
         ExecStart = "${daemon}/bin/autosleep ${toString cfg.idleMinutes}";
         Restart = "always";
