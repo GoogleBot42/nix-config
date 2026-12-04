@@ -1,11 +1,12 @@
-{ lib, config, ... }:
+{ lib, config, pkgs, ... }:
 
 let
   cfg = config.de;
 in
 {
   config = lib.mkIf cfg.enable {
-    # realtime audio
+    # realtime audio. JACK clients run under pw-jack; the global
+    # LD_LIBRARY_PATH shim (services.pipewire.jack.enable) is deprecated.
     security.rtkit.enable = true;
 
     services.pipewire = {
@@ -13,8 +14,8 @@ in
       alsa.enable = true;
       alsa.support32Bit = true;
       pulse.enable = true;
-      jack.enable = true;
     };
+    environment.systemPackages = [ pkgs.pipewire.jack ];
 
     # note: keys must be quoted; PipeWire only understands flat dotted keys,
     # nested attrsets silently fail to apply
