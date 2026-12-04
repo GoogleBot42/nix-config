@@ -82,19 +82,6 @@ final: prev:
     };
   });
 
-  # lldpd vendors include/linux/types.h, which shadows the kernel UAPI header
-  # and lacks the 128-bit types that Linux 7.3's arm64 sigcontext.h uses.
-  # Fixed upstream after 1.0.22: https://github.com/lldpd/lldpd/pull/805
-  lldpd = prev.lldpd.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [
-      (prev.fetchpatch {
-        name = "lldpd-linux-types-u128.patch";
-        url = "https://github.com/lldpd/lldpd/commit/95ee70d0b87dc81430f7b0891f08e5e232012c57.patch";
-        hash = "sha256-pbwosPLNNVSn+aqiCZhZEhEdMxF+bip5rIoZ7sVnB2k=";
-      })
-    ];
-  });
-
   # Ignore stale Avahi pidfiles when resolvconf refreshes static DNS at boot.
   openresolv = prev.openresolv.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
@@ -112,25 +99,6 @@ final: prev:
   });
 
   inherit (import ./bcachefs-tools.nix final prev) bcachefs-tools;
-
-  # Keep Logseq building until upstream moves off electron_39, which is now
-  # blocked as insecure (EOL). better-sqlite3 13 is N-API based, so its prebuilt
-  # binary is independent of the Electron major; 12.x had to match it.
-  # Cleanup: https://git.neet.dev/zuckerberg/nix-config/issues/58
-  logseq = (prev.logseq.override {
-    electron_39 = final.electron_45;
-  }).overrideAttrs (old: rec {
-    patches = (old.patches or [ ]) ++ [
-      ../patches/logseq-better-sqlite3-13.2.0.patch
-    ];
-    yarnOfflineCacheStaticResources = prev.fetchYarnDeps {
-      name = "logseq-${old.version}-yarn-deps-static-resources";
-      inherit (old) src;
-      inherit patches;
-      postPatch = "cd ./static";
-      hash = "sha256-ZFxO862i5gRO8JEReitZwUppKnsz39+A3tucQa5D8rg=";
-    };
-  });
 
   pgs = prev.callPackage ../pkgs/pgs { };
 
