@@ -4,7 +4,9 @@ let
   hermesUser = "googlebot";
   hermesGroup = "users";
   hermesStateDir = "/var/lib/hermes";
-  ntfyTopic = "service-failures";
+  # service-failures carries fleet unit failures; nix-flake-updates carries the
+  # Gitea auto-update and check-flake failure notices.
+  ntfyTopics = [ "service-failures" "nix-flake-updates" ];
   ntfySubscription = "ntfy-service-failures";
   ntfySecretFile = "${hermesStateDir}/.hermes/${ntfySubscription}.secret";
   ntfyPrompt = ''
@@ -44,7 +46,7 @@ let
 
     /run/current-system/sw/bin/hermes webhook remove ${lib.escapeShellArg ntfySubscription} >/dev/null 2>&1 || true
     /run/current-system/sw/bin/hermes webhook subscribe ${lib.escapeShellArg ntfySubscription} \
-      --description ${lib.escapeShellArg "Receive-only ntfy alerts relayed into Hermes from ${ntfyTopic}"} \
+      --description ${lib.escapeShellArg "Receive-only ntfy alerts relayed into Hermes from ${lib.concatStringsSep ", " ntfyTopics}"} \
       --prompt ${lib.escapeShellArg ntfyPrompt} \
       --secret "$(tr -d '\n' < ${lib.escapeShellArg ntfySecretFile})"
   '';
@@ -71,7 +73,7 @@ let
   ntfyWebhookRelay = pkgs.writeShellScript "ntfy-webhook-relay" ''
     set -euo pipefail
     PATH="${lib.makeBinPath [ pkgs.ntfy-sh ]}"
-    exec ntfy subscribe --token "$NTFY_TOKEN" ${lib.escapeShellArg "ntfy.neet.dev/${ntfyTopic}"} ${lib.escapeShellArg ntfyWebhookForwarder}
+    exec ntfy subscribe --token "$NTFY_TOKEN" ${lib.escapeShellArg "ntfy.neet.dev/${lib.concatStringsSep "," ntfyTopics}"} ${lib.escapeShellArg ntfyWebhookForwarder}
   '';
 in
 {

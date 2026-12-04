@@ -95,6 +95,11 @@ in
 
   systemd.services.hermes-agent.serviceConfig.TimeoutStopSec = 210;
 
+  # Hermes dispatches cron jobs into transient scopes on the user manager via
+  # systemd-run --user, which only exists while the user is logged in unless
+  # the user lingers.
+  users.users.${hermesUser}.linger = true;
+
   systemd.services.hermes-dashboard = {
     description = "Hermes Agent web dashboard";
     wantedBy = [ "multi-user.target" ];

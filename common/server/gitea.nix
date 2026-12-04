@@ -69,9 +69,9 @@ in
           # Match the longest workflow and runner timeout.
           ENDLESS_TASK_TIMEOUT = "6h";
         };
-        webhook = {
-          ALLOWED_HOST_LIST = "external,hooks.fry.neet.dev";
-        };
+        # Hermes receives webhooks on fry over the tailnet. A hostname entry
+        # never covers a non-public address, so fry's tailnet IP is listed too.
+        security.ALLOWED_HOST_LIST = "external,hooks.fry.neet.dev,100.117.73.96";
         indexer = {
           REPO_INDEXER_ENABLED = true;
         };
