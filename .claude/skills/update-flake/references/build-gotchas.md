@@ -1,32 +1,37 @@
 # Build/Eval Gotchas
 
-## aarch64 machines: neither eval nor build works from this workspace
+## aarch64 machines build under emulation: slow, not broken
 
-This workspace has no aarch64 builders and no binfmt_misc/qemu emulation
-registered (`ls /proc/sys/fs/binfmt_misc/` is empty, no `qemu-aarch64*`
-binary on PATH, no `/etc/nix/machines`). `nix.conf` does list
-`extra-platforms = aarch64-linux`, so the daemon will *accept* an
-aarch64-linux build job, but with nothing to actually execute it the build
-just fails — the setting alone is not evidence that aarch64 builds work
-here.
+`common/pc/default.nix` registers `boot.binfmt.emulatedSystems =
+[ "aarch64-linux" ]`, so on a `personal` machine (fry) the daemon runs
+aarch64 derivations through qemu-user (`/run/binfmt/aarch64-linux`, visible
+in `ls /proc/sys/fs/binfmt_misc/`). An aarch64 toplevel such as leela
+therefore builds locally, but anything not in a binary cache (an overlay
+override, a kernel module, a Rust package) compiles at emulation speed:
+budget an order of magnitude longer than the same x86_64 build and run it
+with `run_in_background`. A quiet build log with `/run/binfmt/aarch64-linux
+... cargo|rustc|gcc` in `ps` is progress, not a hang. s0 (the CI builder)
+registers the same emulator, so the CI run covers leela the same way.
 
-On top of that, `flake.nix`'s nixpkgs-patching mechanism can force a real
-aarch64 *build* even for pure evaluation. `nixpkgsFor` in `flake.nix` calls
+Check the registration before relying on it (`ls /proc/sys/fs/binfmt_misc/`
+must list `aarch64-linux`): on a host without it, `nix.conf`'s
+`extra-platforms = aarch64-linux` alone makes the daemon *accept* the job
+and then fail it.
+
+`flake.nix`'s nixpkgs-patching mechanism can also force a real aarch64
+*build* for pure evaluation. `nixpkgsFor` in `flake.nix` calls
 `patchNixpkgs system` once per entry in `supportedSystems`
 (`x86_64-linux` and `aarch64-linux`), and `patchNixpkgs` applies patches via
 `nixpkgs.legacyPackages.${system}.applyPatches`, i.e. a `runCommand`-style
 derivation built with *that target system's* stdenv. So for an
 `aarch64-linux` machine, evaluating its config pulls in an
 `aarch64-linux` `applyPatches` derivation, which is import-from-derivation
-— evaluation itself blocks on building that derivation. (Right now
-`nixpkgsPatches` in `flake.nix` is `[ ]`, so the `if nixpkgsPatches == [ ]
-then nixpkgs else patchNixpkgs system` branch skips this and evaluation of
-an aarch64 machine would currently succeed without a real build. The moment
-that list becomes non-empty again, aarch64 eval requires an aarch64 build.
-Don't assume the list is still empty — check `flake.nix` before relying on
-this.)
+— evaluation itself blocks on building that derivation (under emulation,
+a full nixpkgs tree copy). While `nixpkgsPatches` in `flake.nix` is `[ ]`,
+the `if nixpkgsPatches == [ ] then nixpkgs else patchNixpkgs system` branch
+skips this; check `flake.nix` before relying on that.
 
-**Workaround for eval-only checks** (e.g. rendering a machine's config to
+**Workaround for eval-only checks without emulation** (e.g. rendering a machine's config to
 inspect an option value, sanity-checking a refactor): in a scratch git
 worktree, temporarily change the machine's `arch` in its `properties.nix`
 and any `nixpkgs.hostPlatform` setting to `x86_64-linux`, run the
