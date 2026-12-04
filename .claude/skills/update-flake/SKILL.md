@@ -19,7 +19,7 @@ nix flake update
 
 Build errors typically fall into these categories:
 
-- **Patches failing to apply**: Check `patches/` directory. Rebase or remove patches if the upstream issue was fixed.
+- **Patches failing to apply**: Check `patches/` directory. Rebase or remove patches if the upstream issue was fixed. `Reversed (or previously applied) patch detected` means the new pin already carries the change (in the source itself, or as a nixpkgs patch applied later in the same build), so drop the override rather than rebasing it.
 - **Nextcloud version bump**: Check `common/server/nextcloud.nix` for the pinned version (e.g. `pkgs.nextcloud32`). If nixpkgs dropped the current version, upgrade by exactly ONE major version. Notify the user.
 - **Removed/renamed packages or options**: Search nixpkgs history for migration guidance and apply fixes.
 - **stateVersion changes**: If ANY change requires incrementing `system.stateVersion`, `home.stateVersion`, or data migration — STOP and ask the user. Do not proceed.
