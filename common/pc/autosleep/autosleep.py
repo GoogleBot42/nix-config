@@ -165,10 +165,23 @@ class XInputWatch:
             threading.Thread(target=self.pump, args=(proc, f"X input on {display}"), daemon=True).start()
             self.watchers[(user, display)] = proc
 
+    BURST_SECONDS = 2
+
     def pump(self, proc, source):
+        # Only raw events come from a device, physical or XTest. The
+        # compositor also parks the pointer in a corner every few minutes,
+        # which arrives as one lone RawMotion among Enter, Leave and
+        # DeviceChanged events; a person always produces a burst (a key or
+        # button is a press and a release, motion is a stream), so a raw
+        # event counts only when another came shortly before it.
+        previous = None
         for line in proc.stdout:
-            if line.startswith("EVENT"):
+            if not (line.startswith("EVENT") and "(Raw" in line):
+                continue
+            now = time.monotonic()
+            if previous is not None and now - previous <= self.BURST_SECONDS:
                 self.presence.seen(source)
+            previous = now
 
 
 def watch_input_devices(presence):
