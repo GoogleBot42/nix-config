@@ -211,8 +211,13 @@ def main():
     threading.Thread(target=watch_input_devices, args=(presence,), daemon=True).start()
     xinput = XInputWatch(presence)
     streams_before = set()
+    logged = None
     while True:
         time.sleep(POLL_SECONDS)
+        idle, source = presence.idle_for()
+        if (source, int(idle // POLL_SECONDS)) != logged and idle < 2 * POLL_SECONDS:
+            print(f"presence: {source}", flush=True)
+        logged = (source, int(idle // POLL_SECONDS))
         sessions_now = list(sessions())
         seat_users = {(user, uid) for user, uid, seat, cls in sessions_now if seat != "" and cls == "user"}
         xinput.reconcile(seat_users)
