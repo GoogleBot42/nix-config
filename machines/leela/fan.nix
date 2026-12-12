@@ -32,15 +32,18 @@ let
 
       while :; do
         if dir=$(emc); then
-          temp=$(cat /sys/class/thermal/thermal_zone*/temp | sort -n | tail -n 1)
-          temp=$((temp / 1000))
-          if [ "$temp" -lt "$min_temp" ]; then
-            pwm=0
+          if temp=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -n 1) && [ -n "$temp" ]; then
+            temp=$((temp / 1000))
+            if [ "$temp" -lt "$min_temp" ]; then
+              pwm=0
+            else
+              pwm=$((min_start + (temp - min_temp) * (255 - min_start) / (max_temp - min_temp)))
+              [ "$pwm" -gt 255 ] && pwm=255
+            fi
+            set_pwm "$dir" "$pwm"
           else
-            pwm=$((min_start + (temp - min_temp) * (255 - min_start) / (max_temp - min_temp)))
-            [ "$pwm" -gt 255 ] && pwm=255
+            set_pwm "$dir" 255
           fi
-          set_pwm "$dir" "$pwm"
         fi
         sleep 10
       done
