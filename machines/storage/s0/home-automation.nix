@@ -80,7 +80,7 @@
     };
   };
   age.secrets."zigbee2mqtt.yaml" = {
-    file = ../../../secrets/zigbee2mqtt.yaml.age;
+    file = "${config.inputs.secrets}/zigbee2mqtt.yaml.age";
     owner = "zigbee2mqtt";
   };
 

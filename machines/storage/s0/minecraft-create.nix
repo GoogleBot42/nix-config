@@ -21,7 +21,7 @@ in
   };
 
   age.secrets.minecraft-create-curseforge-api-key = {
-    file = ../../../secrets/minecraft-create-curseforge-api-key.age;
+    file = "${config.inputs.secrets}/minecraft-create-curseforge-api-key.age";
     owner = minecraftUser;
     group = minecraftGroup;
     mode = "0400";

@@ -137,7 +137,7 @@ lib.mkMerge [
     # Pass in env file with secrets to frigate/go2rtc
     systemd.services.frigate.serviceConfig.EnvironmentFile = "/run/agenix/frigate-credentials";
     systemd.services.go2rtc.serviceConfig.EnvironmentFile = "/run/agenix/frigate-credentials";
-    age.secrets.frigate-credentials.file = ../../../secrets/frigate-credentials.age;
+    age.secrets.frigate-credentials.file = "${config.inputs.secrets}/frigate-credentials.age";
   }
   {
     # hardware encode/decode with amdgpu vaapi

@@ -86,7 +86,7 @@
     wolframAppIdFile = "/run/agenix/wolframalpha";
   };
   age.secrets.wolframalpha = {
-    file = ../../secrets/wolframalpha.age;
+    file = "${config.inputs.secrets}/wolframalpha.age";
     owner = config.services.drastikbot.user;
   };
   backup.group."dailybot".paths = [

@@ -57,6 +57,6 @@
       };
     };
 
-    age.secrets.atticd-credentials.file = ../../secrets/atticd-credentials.age;
+    age.secrets.atticd-credentials.file = "${config.inputs.secrets}/atticd-credentials.age";
   };
 }

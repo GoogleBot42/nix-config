@@ -79,7 +79,7 @@ in
       mailerPasswordFile = "/run/agenix/robots-email-pw";
     };
     age.secrets.robots-email-pw = {
-      file = ../../secrets/robots-email-pw.age;
+      file = "${config.inputs.secrets}/robots-email-pw.age";
       owner = config.services.gitea.user;
     };
 

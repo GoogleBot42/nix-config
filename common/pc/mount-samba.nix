@@ -35,7 +35,7 @@ in
       options = [ opts ];
     };
 
-    age.secrets.smb-secrets.file = ../../secrets/smb-secrets.age;
+    age.secrets.smb-secrets.file = "${config.inputs.secrets}/smb-secrets.age";
 
     environment.shellAliases = {
       # remount storage

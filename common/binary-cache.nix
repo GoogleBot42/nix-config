@@ -25,5 +25,5 @@
     };
   };
 
-  age.secrets.attic-netrc.file = ../secrets/attic-netrc.age;
+  age.secrets.attic-netrc.file = "${config.inputs.secrets}/attic-netrc.age";
 }

@@ -21,7 +21,7 @@ in
   ];
 
   config = lib.mkIf (thisMachineIsARunner && !config.boot.isContainer) {
-    age.secrets.gitea-actions-runner-token.file = ../../secrets/gitea-actions-runner-token.age;
+    age.secrets.gitea-actions-runner-token.file = "${config.inputs.secrets}/gitea-actions-runner-token.age";
 
     # Legacy NixOS-container runner. It shares the host's /nix/store (read-only)
     # and nix-daemon socket, so builds go through the host daemon and outputs

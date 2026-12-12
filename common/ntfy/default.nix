@@ -82,7 +82,7 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf config.thisMachine.hasRole."ntfy" {
-      age.secrets.ntfy-token.file = ../../secrets/ntfy-token.age;
+      age.secrets.ntfy-token.file = "${config.inputs.secrets}/ntfy-token.age";
     })
 
     (lib.mkIf cfg.ignoreTransientContainerUnitFailures {

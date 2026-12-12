@@ -353,15 +353,15 @@ in
 
       age.secrets = {
         grafana-admin-password = {
-          file = ../../secrets/grafana-admin-password.age;
+          file = "${config.inputs.secrets}/grafana-admin-password.age";
           owner = "grafana";
         };
         grafana-secret-key = {
-          file = ../../secrets/grafana-secret-key.age;
+          file = "${config.inputs.secrets}/grafana-secret-key.age";
           owner = "grafana";
         };
         # AUTH_TOKEN=... shared by Grafana and the image renderer; read by systemd.
-        grafana-renderer-env.file = ../../secrets/grafana-renderer-env.age;
+        grafana-renderer-env.file = "${config.inputs.secrets}/grafana-renderer-env.age";
       };
 
       # NTFY_TOKEN for the contact point comes from the same agenix env file

@@ -47,7 +47,7 @@ in
 
     };
     age.secrets.nextcloud-pw = {
-      file = ../../secrets/nextcloud-pw.age;
+      file = "${config.inputs.secrets}/nextcloud-pw.age";
       owner = "nextcloud";
     };
 
@@ -146,7 +146,7 @@ in
         EnvironmentFile = [ "/run/agenix/whiteboard-server-jwt-secret" ];
       };
     };
-    age.secrets.whiteboard-server-jwt-secret.file = ../../secrets/whiteboard-server-jwt-secret.age;
+    age.secrets.whiteboard-server-jwt-secret.file = "${config.inputs.secrets}/whiteboard-server-jwt-secret.age";
     services.nginx.virtualHosts.${whiteboardHostname} = {
       enableACME = lib.mkDefault true;
       forceSSL = true;

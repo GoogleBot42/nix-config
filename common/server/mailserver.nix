@@ -125,10 +125,10 @@ in
       x509.useACMEHost = config.mailserver.fqdn; # use let's encrypt for certs
       stateVersion = 5;
     };
-    age.secrets.hashed-email-pw.file = ../../secrets/hashed-email-pw.age;
-    age.secrets.cris-hashed-email-pw.file = ../../secrets/cris-hashed-email-pw.age;
-    age.secrets.hashed-robots-email-pw.file = ../../secrets/hashed-robots-email-pw.age;
-    age.secrets.hashed-agent-email-pw.file = ../../secrets/hashed-agent-email-pw.age;
+    age.secrets.hashed-email-pw.file = "${config.inputs.secrets}/hashed-email-pw.age";
+    age.secrets.cris-hashed-email-pw.file = "${config.inputs.secrets}/cris-hashed-email-pw.age";
+    age.secrets.hashed-robots-email-pw.file = "${config.inputs.secrets}/hashed-robots-email-pw.age";
+    age.secrets.hashed-agent-email-pw.file = "${config.inputs.secrets}/hashed-agent-email-pw.age";
 
     # Get let's encrypt cert
     services.nginx = {
@@ -175,7 +175,7 @@ in
       pkgs.writeText "sender_relay"
         (concatStringsSep "\n" (map (domain: "@${domain} ${relayHost}") domains));
     services.postfix.mapFiles.sasl_relay_passwd = "/run/agenix/sasl_relay_passwd";
-    age.secrets.sasl_relay_passwd.file = ../../secrets/sasl_relay_passwd.age;
+    age.secrets.sasl_relay_passwd.file = "${config.inputs.secrets}/sasl_relay_passwd.age";
 
     # Restrict certain recipients to mail from internal (authenticated) accounts only.
     # Any account that can authenticate to this server's submission port is "internal".

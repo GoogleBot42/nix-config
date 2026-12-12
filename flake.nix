@@ -115,6 +115,13 @@
     # Deliberately no `follows`: the pinned closure is exactly what that CI
     # built, checked, and pushed to the attic cache.
     hindsight-nix.url = "git+https://git.neet.dev/zuckerberg/hindsight-nix";
+
+    # agenix ciphertexts, kept out of this public repo. The recipient rules
+    # stay here in secrets/secrets.nix.
+    secrets = {
+      url = "git+https://git.neet.dev/zuckerberg/nix-config-secrets";
+      flake = false;
+    };
   };
 
   outputs = { self, nixpkgs, ... }@inputs:

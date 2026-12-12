@@ -207,7 +207,7 @@
     environment.NEXTAUTH_URL = "https://linkwarden.s0.neet.dev/api/v1/auth";
     environmentFile = "/run/agenix/linkwarden-environment";
   };
-  age.secrets.linkwarden-environment.file = ../../../secrets/linkwarden-environment.age;
+  age.secrets.linkwarden-environment.file = "${config.inputs.secrets}/linkwarden-environment.age";
   backup.group."linkwarden".paths = [ "/var/lib/linkwarden" ];
 
   # Nightly logical dumps of every database (linkwarden, outline, atticd) so
@@ -264,7 +264,7 @@
     };
   };
   age.secrets.robots-email-pw = {
-    file = ../../../secrets/robots-email-pw.age;
+    file = "${config.inputs.secrets}/robots-email-pw.age";
     owner = config.services.outline.user;
   };
 

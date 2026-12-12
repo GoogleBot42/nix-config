@@ -63,7 +63,7 @@ curl -s -H 'accept: application/dns-json' \
 
 Render locally (`nix build .#dnscontrolConfig --no-link`, copy the store
 path to `dnsconfig.js`), decrypt agenix secret
-`secrets/digitalocean-dns-credentials.age`, and build a `creds.json` like
+`digitalocean-dns-credentials.age` (in the private `nix-config-secrets` repo), and build a `creds.json` like
 `.gitea/scripts/dns/write-creds-json.sh`:
 `{"digitalocean": {"TYPE": "DIGITALOCEAN", "token": "<token>"}}` (the agenix
 secret is a lego env-file, `DO_AUTH_TOKEN=...` — pull the token value out of

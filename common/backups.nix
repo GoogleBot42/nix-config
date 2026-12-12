@@ -201,8 +201,8 @@ in
       })
       cfg.group;
 
-    age.secrets.backblaze-s3-backups.file = ../secrets/backblaze-s3-backups.age;
-    age.secrets.restic-password.file = ../secrets/restic-password.age;
+    age.secrets.backblaze-s3-backups.file = "${config.inputs.secrets}/backblaze-s3-backups.age";
+    age.secrets.restic-password.file = "${config.inputs.secrets}/restic-password.age";
 
     environment.systemPackages = map mkResticGroupCmd (builtins.attrNames cfg.group);
   };

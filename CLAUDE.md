@@ -63,7 +63,7 @@ Each machine declares `systemRoles` in its `properties.nix` (e.g., `["personal" 
 
 ### Secrets (agenix)
 
-Secrets in `/secrets/` are encrypted `.age` files. `secrets.nix` maps each secret to the SSH host keys (by role) that can decrypt it. After changing which machines have access, run `make rekey-secrets`.
+The encrypted `.age` files live in the private `nix-config-secrets` repo, consumed as the `secrets` flake input (`"${config.inputs.secrets}/<name>.age"`); it is readable without credentials, but only from the tailnet, like everything on git.neet.dev. `secrets/secrets.nix` in this repo maps each secret to the SSH host keys (by role) that can decrypt it. The `make edit-secret` / `rekey-secret(s)` targets work in a checkout of the private repo (default: `nix-config-secrets` beside the main checkout), then commit and push there and bump the input in `flake.lock` — commit that lock change with the config change that needs it. After changing which machines have access, run `make rekey-secrets`.
 
 ### Sandboxed Workspaces
 

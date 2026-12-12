@@ -8,19 +8,40 @@ update-lockfile-without-commit:
 	nix flake update
 
 # Agenix utils
+#
+# The .age files live in the private nix-config-secrets repo (the `secrets`
+# flake input); the recipient rules stay in secrets/secrets.nix here. These
+# targets work in a checkout of that repo, by default the sibling of the main
+# checkout, then commit, push and bump the input in flake.lock.
+SECRETS_DIR ?= $(abspath $(shell git rev-parse --path-format=absolute --git-common-dir)/../../nix-config-secrets)
+AGENIX = cd $(SECRETS_DIR) && git pull --ff-only && RULES=$(CURDIR)/secrets/secrets.nix agenix
+SECRET_ARG = $(filter-out $@,$(MAKECMDGOALS))
+
 .PHONY: edit-secret
 edit-secret:
-	cd secrets && agenix -e $(filter-out $@,$(MAKECMDGOALS))
+	$(AGENIX) -e $(SECRET_ARG)
+	$(MAKE) publish-secrets
 
 .PHONY: rekey-secrets
 rekey-secrets:
-	cd secrets && agenix -r
+	$(AGENIX) -r
+	$(MAKE) publish-secrets
 
 # Rekey a single secret (ex: 'attic-netrc.age') after changing its recipients.
 # agenix -r is just EDITOR=: agenix -e for every secret; this does one file.
 .PHONY: rekey-secret
 rekey-secret:
-	cd secrets && EDITOR=: agenix -e $(filter-out $@,$(MAKECMDGOALS))
+	$(AGENIX:agenix=EDITOR=: agenix) -e $(SECRET_ARG)
+	$(MAKE) publish-secrets
+
+# Commit and push whatever changed in the secrets checkout, then point
+# flake.lock at it.
+.PHONY: publish-secrets
+publish-secrets:
+	git -C $(SECRETS_DIR) add -A
+	git -C $(SECRETS_DIR) diff --cached --quiet || git -C $(SECRETS_DIR) commit -m "Update secrets"
+	git -C $(SECRETS_DIR) push
+	nix flake update secrets
 
 # NixOS utils
 .PHONY: clean-old-nixos-profiles

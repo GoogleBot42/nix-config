@@ -351,7 +351,7 @@ in
     networking.hosts = cfg.containerHosts;
 
     # PIA login secret
-    age.secrets."pia-login.conf".file = ../../../secrets/pia-login.age;
+    age.secrets."pia-login.conf".file = "${config.inputs.secrets}/pia-login.age";
 
     # NOTE: deliberately no networking.ip_forward here. Container↔container and
     # host↔container traffic over the bridge is L2/local and needs no routing;

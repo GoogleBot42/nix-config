@@ -546,9 +546,26 @@
         "nix-index-database": "nix-index-database",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs_2",
+        "secrets": "secrets",
         "simple-nixos-mailserver": "simple-nixos-mailserver",
         "steamos-etc": "steamos-etc",
         "systems": "systems_2"
+      }
+    },
+    "secrets": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797113431,
+        "narHash": "sha256-DAIm1PNHNSVNKv1FTj7Y3a0ARfTgItTo29lYHAp8f5Q=",
+        "ref": "refs/heads/master",
+        "rev": "556f45f6e555feaa59c0a19546af097d6e70f3a2",
+        "revCount": 1,
+        "type": "git",
+        "url": "https://git.neet.dev/zuckerberg/nix-config-secrets"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://git.neet.dev/zuckerberg/nix-config-secrets"
       }
     },
     "simple-nixos-mailserver": {

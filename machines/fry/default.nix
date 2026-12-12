@@ -77,23 +77,23 @@ in
   # idmapped). Mode 0444 lets systemd inside the container read it via the
   # "other" bits — the file shows up as nobody:nogroup over an un-shifted mount.
   age.secrets.hermes-env = {
-    file = ../../secrets/hermes-env.age;
+    file = "${config.inputs.secrets}/hermes-env.age";
     mode = "0444";
   };
   age.secrets.hermes-dashboard-env = {
-    file = ../../secrets/hermes-dashboard-env.age;
+    file = "${config.inputs.secrets}/hermes-dashboard-env.age";
     mode = "0444";
   };
   age.secrets.hindsight-control-plane-access-key = {
-    file = ../../secrets/hindsight-control-plane-access-key.age;
+    file = "${config.inputs.secrets}/hindsight-control-plane-access-key.age";
     mode = "0444";
   };
   age.secrets.ntfy-token = {
-    file = ../../secrets/ntfy-token.age;
+    file = "${config.inputs.secrets}/ntfy-token.age";
     mode = "0444";
   };
   age.secrets.agent-email-pw = {
-    file = ../../secrets/agent-email-pw.age;
+    file = "${config.inputs.secrets}/agent-email-pw.age";
     mode = "0444";
   };
   age.secrets.attic-netrc.mode = "0444";

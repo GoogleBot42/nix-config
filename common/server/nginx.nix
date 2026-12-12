@@ -77,7 +77,7 @@ in
     services.nginx.openFirewall = lib.mkDefault true;
 
     age.secrets.digitalocean-dns-credentials = lib.mkIf hasWildcardACMEHosts {
-      file = ../../secrets/digitalocean-dns-credentials.age;
+      file = "${config.inputs.secrets}/digitalocean-dns-credentials.age";
     };
 
     security.acme.certs = lib.listToAttrs (
