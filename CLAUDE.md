@@ -39,7 +39,7 @@ make update-input <input-name>
 # Edit an agenix secret
 make edit-secret <secret-filename>
 
-# Rekey all secrets (after adding/removing machine host keys)
+# Rekey all secrets (after adding/removing machine age keys)
 make rekey-secrets
 
 # Rekey a single secret (after changing its recipients)
@@ -52,7 +52,7 @@ make rekey-secret <secret-filename>
 
 Machines are **not** listed in `flake.nix`. Instead, `common/machine-info/default.nix` recursively scans `/machines/` for any `properties.nix` file and auto-registers that directory as a machine. To add a machine, create `machines/<name>/properties.nix` and `machines/<name>/default.nix`.
 
-`properties.nix` returns a plain attrset (no NixOS module args) with: `hostNames`, `arch`, `systemRoles`, `hostKey`, and optionally `userKeys`, `deployKeys`, `remoteUnlock`.
+`properties.nix` returns a plain attrset (no NixOS module args) with: `hostNames`, `arch`, `systemRoles`, `hostKey`, `ageKey`, and optionally `userKeys`, `userAgeKeys`, `deployKeys`, `remoteUnlock`.
 
 ### Role System
 
@@ -63,7 +63,7 @@ Each machine declares `systemRoles` in its `properties.nix` (e.g., `["personal" 
 
 ### Secrets (agenix)
 
-The encrypted `.age` files live in the private `nix-config-secrets` repo, consumed as the `secrets` flake input (`"${config.inputs.secrets}/<name>.age"`); it is readable without credentials, but only from the tailnet, like everything on git.neet.dev. `secrets/secrets.nix` in this repo maps each secret to the SSH host keys (by role) that can decrypt it. The `make edit-secret` / `rekey-secret(s)` targets work in a checkout of the private repo (default: `nix-config-secrets` beside the main checkout), then commit and push there and bump the input in `flake.lock` — commit that lock change with the config change that needs it. After changing which machines have access, run `make rekey-secrets`.
+The encrypted `.age` files live in the private `nix-config-secrets` repo, consumed as the `secrets` flake input (`"${config.inputs.secrets}/<name>.age"`); it is readable without credentials, but only from the tailnet, like everything on git.neet.dev. `secrets/secrets.nix` in this repo maps each secret to the age recipients (by role) that can decrypt it: each machine's `ageKey` (the public half of `/etc/age/host-identity`, made with `age-keygen -pq`) plus every `userAgeKeys` entry (`~/.config/age/identity.txt` on the personal machines, which the Makefile targets decrypt with). SSH keys cannot be recipients: age refuses to mix them with post-quantum recipients in one file, and the ML-DSA host key is signature-only. The `make edit-secret` / `rekey-secret(s)` targets work in a checkout of the private repo (default: `nix-config-secrets` beside the main checkout), then commit and push there and bump the input in `flake.lock` — commit that lock change with the config change that needs it. After changing which machines have access, run `make rekey-secrets`.
 
 ### Sandboxed Workspaces
 

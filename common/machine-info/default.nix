@@ -30,8 +30,14 @@ let
       hostKey = lib.mkOption {
         type = lib.types.str;
         description = ''
-          The system ssh host key of this machine. Used for automatically trusting hosts for ssh connections
-          and for decrypting secrets with agenix.
+          The system ssh host key of this machine. Used for automatically trusting hosts for ssh connections.
+        '';
+      };
+      ageKey = lib.mkOption {
+        type = lib.types.str;
+        description = ''
+          The post-quantum age recipient (age-keygen -pq) of this machine's
+          /etc/age/host-identity. agenix secrets are encrypted to it.
         '';
       };
       remoteUnlock = lib.mkOption {
@@ -72,6 +78,15 @@ let
           The static public IP address of this machine, if it has one.
         '';
       };
+      userAgeKeys = lib.mkOption {
+        default = [ ];
+        type = lib.types.listOf lib.types.str;
+        description = ''
+          Post-quantum age recipients of the user on this machine
+          (~/.config/age/identity.txt). They can read and edit every agenix
+          secret. Only personal machines may have them.
+        '';
+      };
       userKeys = lib.mkOption {
         default = [ ];
         type = lib.types.listOf lib.types.str;
@@ -100,6 +115,7 @@ in
 {
   imports = [
     ./ssh.nix
+    ./age.nix
     ./roles.nix
   ];
 
@@ -165,6 +181,13 @@ in
             message = ''
               Error with config for ${name}
               There must be at least one userkey defined for personal machines.
+            '';
+          }
+          {
+            assertion = builtins.elem "personal" cfg.systemRoles || cfg.userAgeKeys == [ ];
+            message = ''
+              Error with config for ${name}
+              Only personal machines may define userAgeKeys.
             '';
           }
           {

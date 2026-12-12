@@ -107,6 +107,10 @@
     optimise.automatic = true;
   };
 
+  # agenix decrypts with the machine's post-quantum age identity, never with
+  # its ssh host keys: age refuses to mix the two kinds of recipient in a file.
+  age.identityPaths = [ "/etc/age/host-identity" ];
+
   security.acme.acceptTerms = true;
   security.acme.defaults.email = "zuckerberg@neet.dev";
 

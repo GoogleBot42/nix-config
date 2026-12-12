@@ -14,7 +14,8 @@ update-lockfile-without-commit:
 # targets work in a checkout of that repo, by default the sibling of the main
 # checkout, then commit, push and bump the input in flake.lock.
 SECRETS_DIR ?= $(abspath $(shell git rev-parse --path-format=absolute --git-common-dir)/../../nix-config-secrets)
-AGENIX = cd $(SECRETS_DIR) && git pull --ff-only && RULES=$(CURDIR)/secrets/secrets.nix agenix
+AGE_IDENTITY ?= $(HOME)/.config/age/identity.txt
+AGENIX = cd $(SECRETS_DIR) && git pull --ff-only && RULES=$(CURDIR)/secrets/secrets.nix agenix -i $(AGE_IDENTITY)
 SECRET_ARG = $(filter-out $@,$(MAKECMDGOALS))
 
 .PHONY: edit-secret
@@ -31,7 +32,7 @@ rekey-secrets:
 # agenix -r is just EDITOR=: agenix -e for every secret; this does one file.
 .PHONY: rekey-secret
 rekey-secret:
-	$(AGENIX:agenix=EDITOR=: agenix) -e $(SECRET_ARG)
+	export EDITOR=: && $(AGENIX) -e $(SECRET_ARG)
 	$(MAKE) publish-secrets
 
 # Commit and push whatever changed in the secrets checkout, then point

@@ -58,3 +58,15 @@ nixos-install --flake "git+https://git.neet.dev/zuckerberg/nix-config.git#MACHIN
 - Add to DNS
 - Add ssh host keys (unlock key + host key)
 - Add to tailnet
+### age identity for agenix
+
+agenix secrets are encrypted to a post-quantum age identity, separate from the
+ssh host keys. On the installed system, as root:
+
+```sh
+umask 077; mkdir -p /etc/age; chmod 755 /etc/age
+age-keygen -pq -o /etc/age/host-identity; chmod 400 /etc/age/host-identity
+```
+
+Put the printed public key in the machine's `properties.nix` as `ageKey`,
+then `make rekey-secrets` so the machine can decrypt the secrets of its roles.

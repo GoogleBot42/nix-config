@@ -1,12 +1,12 @@
 let
   lib = (import <nixpkgs> { }).lib;
-  sshKeys = (import ../common/machine-info/moduleless.nix { }).machines.ssh;
+  ageKeys = (import ../common/machine-info/moduleless.nix { }).machines.age;
 
   # add userkeys to all roles so that I can r/w the secrets from my personal computers
-  roles = lib.mapAttrs (role: hosts: hosts ++ sshKeys.userKeys) sshKeys.hostKeysByRole;
+  roles = lib.mapAttrs (role: hosts: hosts ++ ageKeys.userKeys) ageKeys.hostKeysByRole;
 
   # nobody is using this secret but I still need to be able to r/w it
-  nobody = sshKeys.userKeys;
+  nobody = ageKeys.userKeys;
 
   # For secrets that all machines need to know
   everyone = lib.unique (roles.personal ++ roles.server);
