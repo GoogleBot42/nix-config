@@ -102,6 +102,17 @@ final: prev:
 
   pgs = prev.callPackage ../pkgs/pgs { };
 
+  # Without strict-caller an empty allow list means everyone may call; with
+  # it an empty list means nobody may. A non-empty list behaves the same
+  # either way.
+  git-credential-keepassxc = prev.git-credential-keepassxc.override {
+    withStrictCaller = true;
+  };
+
+  agenix-keepassxc = final.callPackage ../pkgs/agenix-keepassxc {
+    agenix = inputs.agenix.packages.${prev.stdenv.hostPlatform.system}.agenix;
+  };
+
   # Hindsight agent-memory server and web control plane, source-built by hindsight-nix.
   hindsight-api = inputs.hindsight-nix.packages.${prev.stdenv.hostPlatform.system}.hindsight-api;
   hindsight-control-plane = inputs.hindsight-nix.packages.${prev.stdenv.hostPlatform.system}.hindsight-control-plane;

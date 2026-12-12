@@ -54,6 +54,8 @@ in
     users.users.googlebot.packages = with pkgs; [
       chromium
       keepassxc
+      git-credential-keepassxc
+      agenix-keepassxc
       mumble
       tigervnc
       bluez-tools
