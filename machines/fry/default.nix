@@ -109,6 +109,10 @@ in
     host = "127.0.0.1";
   };
 
+  # Open WebUI reads the key it sends to Hermes from its environment at start.
+  systemd.services.open-webui.restartTriggers = [
+    (builtins.hashFile "sha256" config.age.secrets.hermes-env.file)
+  ];
   services.open-webui = {
     enable = true;
     host = "127.0.0.1"; # nginx proxy
