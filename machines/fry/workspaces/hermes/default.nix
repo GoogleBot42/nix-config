@@ -236,7 +236,6 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "postgresql.service" "network-online.target" ];
     wants = [ "network-online.target" ];
-    requires = [ "postgresql.service" ];
     before = [ "hermes-agent.service" ];
     environment = hindsightEnv // {
       HINDSIGHT_API_HOST = "127.0.0.1";
