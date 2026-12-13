@@ -25,6 +25,11 @@ edit-secret:
 	$(AGENIX) -e $(SECRET_ARG)
 	$(MAKE) publish-secrets
 
+# Print a secret (ex: 'restic-password.age') to the terminal.
+.PHONY: view-secret
+view-secret:
+	@$(AGENIX) -d $(SECRET_ARG)
+
 .PHONY: rekey-secrets
 rekey-secrets:
 	$(AGENIX) -r

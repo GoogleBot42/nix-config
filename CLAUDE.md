@@ -36,6 +36,9 @@ make update-lockfile
 # Update a single flake input
 make update-input <input-name>
 
+# View an agenix secret
+make view-secret <secret-filename>
+
 # Edit an agenix secret
 make edit-secret <secret-filename>
 
