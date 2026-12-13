@@ -94,7 +94,7 @@ lib.mkMerge [
           enabled = true;
           host = "localhost";
           port = 1883;
-          user = "root";
+          user = "frigate";
           password = "{FRIGATE_MQTT_PASSWORD}";
         };
         snapshots = {
@@ -138,6 +138,12 @@ lib.mkMerge [
     systemd.services.frigate.serviceConfig.EnvironmentFile = "/run/agenix/frigate-credentials";
     systemd.services.go2rtc.serviceConfig.EnvironmentFile = "/run/agenix/frigate-credentials";
     age.secrets.frigate-credentials.file = "${config.inputs.secrets}/frigate-credentials.age";
+    systemd.services.frigate.restartTriggers = [
+      (builtins.hashFile "sha256" config.age.secrets.frigate-credentials.file)
+    ];
+    systemd.services.go2rtc.restartTriggers = [
+      (builtins.hashFile "sha256" config.age.secrets.frigate-credentials.file)
+    ];
   }
   {
     # hardware encode/decode with amdgpu vaapi

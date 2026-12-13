@@ -73,4 +73,11 @@ lib.mapAttrs (_: secret: secret // { publicKeys = lib.unique secret.publicKeys; 
 
   # zigbee2mqtt secrets
   "zigbee2mqtt.yaml.age".publicKeys = zigbee;
+
+  # MQTT broker accounts, one per client
+  "mqtt-password-zigbee2mqtt.age".publicKeys = zigbee;
+  "mqtt-password-frigate.age".publicKeys = zigbee;
+  "mqtt-password-home-assistant.age".publicKeys = zigbee;
+  "mqtt-password-valetudo.age".publicKeys = zigbee;
+  "mqtt-password-opensleep.age".publicKeys = zigbee;
 }

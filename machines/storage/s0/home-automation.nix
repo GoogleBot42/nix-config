@@ -1,5 +1,14 @@
 { config, lib, pkgs, utils, ... }:
 
+let
+  mqttClients = [
+    "zigbee2mqtt"
+    "frigate"
+    "home-assistant"
+    "valetudo"
+    "opensleep"
+  ];
+in
 {
   services.esphome.enable = true;
   # nixpkgs' esphome module still launches the built-in dashboard, which
@@ -17,17 +26,32 @@
     "/var/lib/esphome"
   ]);
 
+  # One broker account per client, so a single device's password can be
+  # changed or revoked without touching the others. Each
+  # mqtt-password-<client> secret holds that client's clear-text password;
+  # Zigbee2MQTT and Frigate carry a second copy of theirs in the format they
+  # read (zigbee2mqtt.yaml, frigate-credentials), the other clients keep it in
+  # their own settings outside this repo.
   services.mosquitto = {
     enable = true;
     listeners = [
       {
-        users.root = {
+        users = (lib.genAttrs mqttClients (client: {
           acl = [ "readwrite #" ];
-          hashedPassword = "$7$101$8+QnkTzCdGizaKqq$lpU4o84n6D/1uwfA9pZDVExr1NDm1D/8tNla2tE9J9HdUqkvu192yYfiySY1MFqVNgUKgWEFu5P1bUKqRnzbUw==";
+          passwordFile = config.age.secrets."mqtt-password-${client}".path;
+        })) // {
+          root = {
+            acl = [ "readwrite #" ];
+            hashedPassword = "$7$101$8+QnkTzCdGizaKqq$lpU4o84n6D/1uwfA9pZDVExr1NDm1D/8tNla2tE9J9HdUqkvu192yYfiySY1MFqVNgUKgWEFu5P1bUKqRnzbUw==";
+          };
         };
       }
     ];
   };
+  # The password file mosquitto reads is built from the secrets at start.
+  systemd.services.mosquitto.restartTriggers = map
+    (client: builtins.hashFile "sha256" config.age.secrets."mqtt-password-${client}".file)
+    mqttClients;
   networking.firewall.allowedTCPPorts = [
     # mqtt
     1883
@@ -60,7 +84,7 @@
       };
       mqtt = {
         server = "mqtt://localhost:1883";
-        user = "root";
+        user = "zigbee2mqtt";
         password = "!/run/agenix/zigbee2mqtt.yaml mqtt_password";
       };
       frontend = {
@@ -79,10 +103,17 @@
       };
     };
   };
-  age.secrets."zigbee2mqtt.yaml" = {
-    file = "${config.inputs.secrets}/zigbee2mqtt.yaml.age";
-    owner = "zigbee2mqtt";
-  };
+  age.secrets = {
+    "zigbee2mqtt.yaml" = {
+      file = "${config.inputs.secrets}/zigbee2mqtt.yaml.age";
+      owner = "zigbee2mqtt";
+    };
+  } // lib.genAttrs (map (client: "mqtt-password-${client}") mqttClients) (name: {
+    file = "${config.inputs.secrets}/${name}.age";
+  });
+  systemd.services.zigbee2mqtt.restartTriggers = [
+    (builtins.hashFile "sha256" config.age.secrets."zigbee2mqtt.yaml".file)
+  ];
 
   # The network keys, device database, devices/groups and state are a few
   # hundred KB; the rest of the directory is logs. configuration.yaml is
