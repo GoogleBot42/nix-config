@@ -69,9 +69,13 @@ in
           # Match the longest workflow and runner timeout.
           ENDLESS_TASK_TIMEOUT = "6h";
         };
-        # Hermes receives webhooks on fry over the tailnet. A hostname entry
-        # never covers a non-public address, so fry's tailnet IP is listed too.
-        security.ALLOWED_HOST_LIST = "external,hooks.fry.neet.dev,100.117.73.96";
+        # Lax mode allows every public target; a non-public one needs an IP
+        # entry, a hostname entry never covers it. Hermes receives webhooks on
+        # fry (hooks.fry.neet.dev) over the tailnet, so fry's tailnet IP is listed.
+        security = {
+          EGRESS_MODE = "lax";
+          ALLOWED_HOST_LIST = "100.117.73.96";
+        };
         indexer = {
           REPO_INDEXER_ENABLED = true;
         };
