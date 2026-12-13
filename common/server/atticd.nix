@@ -57,6 +57,11 @@
       };
     };
 
+    # atticd reads the token secret only at start.
+    systemd.services.atticd.restartTriggers = [
+      (builtins.hashFile "sha256" config.age.secrets.atticd-credentials.file)
+    ];
+
     age.secrets.atticd-credentials.file = "${config.inputs.secrets}/atticd-credentials.age";
   };
 }

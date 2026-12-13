@@ -177,6 +177,15 @@ in
     services.postfix.mapFiles.sasl_relay_passwd = "/run/agenix/sasl_relay_passwd";
     age.secrets.sasl_relay_passwd.file = "${config.inputs.secrets}/sasl_relay_passwd.age";
 
+    # The relay password table is compiled from the secret by postfix-setup,
+    # which otherwise only runs when its own unit changes.
+    systemd.services.postfix-setup.restartTriggers = [
+      (builtins.hashFile "sha256" config.age.secrets.sasl_relay_passwd.file)
+    ];
+    systemd.services.postfix.restartTriggers = [
+      (builtins.hashFile "sha256" config.age.secrets.sasl_relay_passwd.file)
+    ];
+
     # Restrict certain recipients to mail from internal (authenticated) accounts only.
     # Any account that can authenticate to this server's submission port is "internal".
     services.postfix.settings.main = {
