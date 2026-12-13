@@ -13,6 +13,11 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Gatus reads NTFY_TOKEN only at start.
+    systemd.services.gatus.restartTriggers = [
+      (builtins.hashFile "sha256" "${config.inputs.secrets}/ntfy-token.age")
+    ];
+
     services.gatus = {
       environmentFile = "/run/agenix/ntfy-token";
       settings = {

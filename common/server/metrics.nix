@@ -374,6 +374,15 @@ in
         config.age.secrets.grafana-renderer-env.path
       ];
 
+      # Both read their environment files only at start.
+      systemd.services.grafana.restartTriggers = [
+        (builtins.hashFile "sha256" "${config.inputs.secrets}/ntfy-token.age")
+        (builtins.hashFile "sha256" config.age.secrets.grafana-renderer-env.file)
+      ];
+      systemd.services.grafana-image-renderer.restartTriggers = [
+        (builtins.hashFile "sha256" config.age.secrets.grafana-renderer-env.file)
+      ];
+
       # Lets API clients fetch any panel as a PNG.
       services.grafana-image-renderer = {
         enable = true;

@@ -130,7 +130,14 @@ in
       settings.NEXTCLOUD_URL = "https://${nextcloudHostname}";
       secrets = [ "/run/agenix/whiteboard-server-jwt-secret" ];
     };
+    systemd.services.nextcloud-whiteboard-server.restartTriggers = [
+      (builtins.hashFile "sha256" "${config.inputs.secrets}/whiteboard-server-jwt-secret.age")
+    ];
     systemd.services.nextcloud-config-whiteboard = {
+      # Pushes the secret into the app config, so it reruns when it changes.
+      restartTriggers = [
+        (builtins.hashFile "sha256" "${config.inputs.secrets}/whiteboard-server-jwt-secret.age")
+      ];
       wantedBy = [ "multi-user.target" ];
       after = [ "nextcloud-setup.service" ];
       requires = [ "nextcloud-setup.service" ];
