@@ -146,10 +146,15 @@ in
       ];
       script = ''
         nextcloud-occ config:app:set whiteboard collabBackendUrl --value="https://${whiteboardHostname}"
-        nextcloud-occ config:app:set whiteboard jwt_secret_key --value="$JWT_SECRET_KEY"
+        # occ asks for confirmation before writing this key and takes a missing
+        # terminal as a refusal while still exiting 0, so answer it and read the
+        # value back.
+        echo yes | nextcloud-occ config:app:set whiteboard jwt_secret_key --type=string --lazy --sensitive --value="$JWT_SECRET_KEY"
+        [ "$(nextcloud-occ config:app:get whiteboard jwt_secret_key)" = "$JWT_SECRET_KEY" ]
       '';
       serviceConfig = {
         Type = "oneshot";
+        RemainAfterExit = true;
         EnvironmentFile = [ "/run/agenix/whiteboard-server-jwt-secret" ];
       };
     };
