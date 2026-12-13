@@ -271,6 +271,9 @@
     file = "${config.inputs.secrets}/robots-email-pw.age";
     owner = config.services.outline.user;
   };
+  systemd.services.outline.restartTriggers = [
+    (builtins.hashFile "sha256" config.age.secrets.robots-email-pw.file)
+  ];
 
   boot.binfmt.emulatedSystems = [ "aarch64-linux" "armv7l-linux" ];
 }

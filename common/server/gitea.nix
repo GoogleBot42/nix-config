@@ -86,6 +86,9 @@ in
       file = "${config.inputs.secrets}/robots-email-pw.age";
       owner = config.services.gitea.user;
     };
+    systemd.services.gitea.restartTriggers = [
+      (builtins.hashFile "sha256" config.age.secrets.robots-email-pw.file)
+    ];
 
     # backups
     backup.group."gitea".paths = [

@@ -129,6 +129,10 @@ in
     age.secrets.cris-hashed-email-pw.file = "${config.inputs.secrets}/cris-hashed-email-pw.age";
     age.secrets.hashed-robots-email-pw.file = "${config.inputs.secrets}/hashed-robots-email-pw.age";
     age.secrets.hashed-agent-email-pw.file = "${config.inputs.secrets}/hashed-agent-email-pw.age";
+    # Dovecot copies the account hashes into its password file when it starts.
+    systemd.services.dovecot.restartTriggers = map
+      (name: builtins.hashFile "sha256" config.age.secrets.${name}.file)
+      [ "hashed-email-pw" "cris-hashed-email-pw" "hashed-robots-email-pw" "hashed-agent-email-pw" ];
 
     # Get let's encrypt cert
     services.nginx = {
