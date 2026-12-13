@@ -78,15 +78,6 @@ let
           The static public IP address of this machine, if it has one.
         '';
       };
-      userAgeKeys = lib.mkOption {
-        default = [ ];
-        type = lib.types.listOf lib.types.str;
-        description = ''
-          Post-quantum age recipients of the user on this machine
-          (~/.config/age/identity.txt). They can read and edit every agenix
-          secret. Only personal machines may have them.
-        '';
-      };
       userKeys = lib.mkOption {
         default = [ ];
         type = lib.types.listOf lib.types.str;
@@ -181,13 +172,6 @@ in
             message = ''
               Error with config for ${name}
               There must be at least one userkey defined for personal machines.
-            '';
-          }
-          {
-            assertion = builtins.elem "personal" cfg.systemRoles || cfg.userAgeKeys == [ ];
-            message = ''
-              Error with config for ${name}
-              Only personal machines may define userAgeKeys.
             '';
           }
           {

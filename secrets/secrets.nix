@@ -14,6 +14,8 @@ in
 
 with roles;
 
+# Two roles sharing a secret would otherwise list the operator twice.
+lib.mapAttrs (_: secret: secret // { publicKeys = lib.unique secret.publicKeys; })
 {
   # email
   "hashed-email-pw.age".publicKeys = email-server;

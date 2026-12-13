@@ -14,8 +14,10 @@ update-lockfile-without-commit:
 # targets work in a checkout of that repo, by default the sibling of the main
 # checkout, then commit, push and bump the input in flake.lock.
 SECRETS_DIR ?= $(abspath $(shell git rev-parse --path-format=absolute --git-common-dir)/../../nix-config-secrets)
-AGE_IDENTITY ?= $(HOME)/.config/age/identity.txt
-AGENIX = cd $(SECRETS_DIR) && git pull --ff-only && RULES=$(CURDIR)/secrets/secrets.nix agenix -i $(AGE_IDENTITY)
+# agenix resolves secret paths against the directory of its rules file, so a
+# stub in the secrets checkout imports the rules from here.
+AGENIX_RULES = $(SECRETS_DIR)/agenix-rules.nix
+AGENIX = cd $(SECRETS_DIR) && git pull --ff-only && echo 'import $(CURDIR)/secrets/secrets.nix' > $(AGENIX_RULES) && AGENIX_RULES=$(AGENIX_RULES) agenix-keepassxc
 SECRET_ARG = $(filter-out $@,$(MAKECMDGOALS))
 
 .PHONY: edit-secret
