@@ -208,6 +208,10 @@
     environmentFile = "/run/agenix/linkwarden-environment";
   };
   age.secrets.linkwarden-environment.file = "${config.inputs.secrets}/linkwarden-environment.age";
+  # Linkwarden reads its environment file only at start.
+  systemd.services.linkwarden.restartTriggers = [
+    (builtins.hashFile "sha256" config.age.secrets.linkwarden-environment.file)
+  ];
   backup.group."linkwarden".paths = [ "/var/lib/linkwarden" ];
 
   # Nightly logical dumps of every database (linkwarden, outline, atticd) so
