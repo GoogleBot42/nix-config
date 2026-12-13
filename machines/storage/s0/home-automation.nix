@@ -36,15 +36,10 @@ in
     enable = true;
     listeners = [
       {
-        users = (lib.genAttrs mqttClients (client: {
+        users = lib.genAttrs mqttClients (client: {
           acl = [ "readwrite #" ];
           passwordFile = config.age.secrets."mqtt-password-${client}".path;
-        })) // {
-          root = {
-            acl = [ "readwrite #" ];
-            hashedPassword = "$7$101$8+QnkTzCdGizaKqq$lpU4o84n6D/1uwfA9pZDVExr1NDm1D/8tNla2tE9J9HdUqkvu192yYfiySY1MFqVNgUKgWEFu5P1bUKqRnzbUw==";
-          };
-        };
+        });
       }
     ];
   };
