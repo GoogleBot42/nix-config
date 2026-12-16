@@ -21,5 +21,8 @@ final: prev:
       inherit src;
       hash = "sha256-4ZStyYaT+6Suup1ue2wFFCTAlnsnEO9WaUJHe47BKXY=";
     };
+    patches = builtins.filter
+      (patch: !(final.lib.hasInfix "d19234c43081b1a2fa6d3a730d378645dff65b8d" (toString patch)))
+      (old.patches or [ ]);
   });
 }
