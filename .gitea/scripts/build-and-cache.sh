@@ -11,7 +11,7 @@ attic use local:nixos
 # deploy checks below validate it explicitly. Filter just that one noisy warning
 # so real evaluation warnings still fail the log scan.
 nix flake check --all-systems --print-build-logs --log-format bar-with-logs --show-trace \
-  2> >(grep --line-buffered -Fv "warning: unknown flake output 'deploy'" >&2)
+  2> >(grep --text --line-buffered -Fv "warning: unknown flake output 'deploy'" >&2)
 
 # Build every machine toplevel plus the sandboxed-workspace guest systems in a
 # single nix invocation: one evaluator shares work across machines, and
