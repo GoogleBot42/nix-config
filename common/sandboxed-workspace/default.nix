@@ -70,6 +70,16 @@ in
             supported for Incus workspaces.
           '';
 
+          nesting = mkEnableOption ''
+            nested namespaces (Incus `security.nesting`), which lets the
+            workspace mount a fresh /proc inside its own namespaces. The Nix
+            build sandbox needs that, so it is enabled in the workspace exactly
+            when this is. The container stays unprivileged; the cost is that
+            the host-wide values of the /proc files Incus otherwise virtualises
+            (meminfo, cpuinfo, stat, ...) become readable. Only supported for
+            Incus workspaces
+          '';
+
           cid = mkOption {
             type = types.nullOr types.int;
             default = null;
@@ -143,6 +153,10 @@ in
         {
           assertion = !ws.passHostGpu || ws.type == "incus";
           message = ''sandboxed-workspace.workspaces.${name}: passHostGpu is only supported for type = "incus" (got "${ws.type}").'';
+        }
+        {
+          assertion = !ws.nesting || ws.type == "incus";
+          message = ''sandboxed-workspace.workspaces.${name}: nesting is only supported for type = "incus" (got "${ws.type}").'';
         }
       ])
       cfg.workspaces);

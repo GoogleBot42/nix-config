@@ -33,6 +33,9 @@ in
       type = "incus";
       autoStart = true;
       passHostGpu = true;
+      # Hermes verifies fixes by building them; without the nix sandbox a build
+      # can pass there and still fail on every other builder.
+      nesting = true;
       config = ./workspaces/hermes;
       ip = "192.168.83.91";
       extraMounts = {

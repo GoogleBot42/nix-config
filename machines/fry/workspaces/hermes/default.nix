@@ -31,6 +31,7 @@ in
   imports = [
     hostConfig.inputs.hermes-agent.nixosModules.default
     ./ntfy-webhook.nix
+    ./gitea-mail.nix
   ];
 
   services.hermes-agent = {

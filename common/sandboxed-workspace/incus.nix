@@ -33,8 +33,9 @@ let
             networking.useHostResolvConf = false;
             nixpkgs.config.allowUnfree = true;
 
-            # Incus containers don't support the kernel features nix sandbox requires
-            nix.settings.sandbox = false;
+            # The nix sandbox mounts a fresh /proc in its own namespaces,
+            # which Incus only permits with security.nesting.
+            nix.settings.sandbox = ws.nesting;
 
             # The container shares the host kernel, so the host's binfmt_misc
             # registrations apply inside it (they must be fix-binary/static,
@@ -130,7 +131,9 @@ let
         incus delete ${containerName} --force 2>/dev/null || true
 
         incus init ${imageName} ${containerName}
-        ${addDevices}
+        ${lib.optionalString ws.nesting ''
+          incus config set ${containerName} security.nesting=true
+        ''}        ${addDevices}
         incus start ${containerName}
 
         # Wait for container to start

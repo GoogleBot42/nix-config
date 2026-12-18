@@ -4,9 +4,10 @@ let
   hermesUser = "googlebot";
   hermesGroup = "users";
   hermesStateDir = "/var/lib/hermes";
-  # service-failures carries fleet unit failures; nix-flake-updates carries the
-  # Gitea auto-update and check-flake failure notices.
-  ntfyTopics = [ "service-failures" "nix-flake-updates" ];
+  # Fleet unit failures only. Gitea workflow failures reach Hermes as Gitea
+  # notification mail (gitea-mail.nix); relaying the nix-flake-updates topic as
+  # well would hand every failure to Hermes twice.
+  ntfyTopics = [ "service-failures" ];
   ntfySubscription = "ntfy-service-failures";
   ntfySecretFile = "${hermesStateDir}/.hermes/${ntfySubscription}.secret";
   ntfyPrompt = ''
