@@ -27,8 +27,8 @@ let
         </incomingServer>
         <outgoingServer type="smtp">
           <hostname>mail.neet.dev</hostname>
-          <port>587</port>
-          <socketType>STARTTLS</socketType>
+          <port>465</port>
+          <socketType>SSL</socketType>
           <authentication>password-cleartext</authentication>
           <username>%EMAILADDRESS%</username>
         </outgoingServer>
