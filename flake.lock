@@ -244,11 +244,11 @@
         "uv2nix": "uv2nix_2"
       },
       "locked": {
-        "lastModified": 1797574596,
-        "narHash": "sha256-onEKkhySjiOSb2y7SjxwIImmgpNgUX7gp13gZB6c7Oc=",
+        "lastModified": 1797629448,
+        "narHash": "sha256-zj2qlXfXHqeCJttAJbA44dyeMGFXvx/H0cjJxYaRTtc=",
         "ref": "refs/heads/main",
-        "rev": "dc53d734304d5fd7d976e544a0120eb55a13b20f",
-        "revCount": 21,
+        "rev": "44faebb38a38f4201b4e679f1941db95aaddf9d2",
+        "revCount": 22,
         "type": "git",
         "url": "https://git.neet.dev/zuckerberg/hindsight-nix"
       },
