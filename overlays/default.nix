@@ -32,13 +32,17 @@ final: prev:
   # Keep concurrency bounded so Vitest workers can complete their hard-coded
   # startup and shutdown handshakes on a loaded builder.
   vikunja = prev.vikunja.overrideAttrs (old: {
-    frontend = old.frontend.overrideAttrs {
+    frontend = old.frontend.overrideAttrs (frontendOld: {
+      postPatch = (frontendOld.postPatch or "") + ''
+        substituteInPlace src/views/tasks/TaskDetailView.test.ts \
+          --replace-fail 'tasksRead: vi.fn(),' $'tasksRead: vi.fn(),\n\tprojectsRead: vi.fn(),'
+      '';
       checkPhase = ''
         runHook preCheck
         pnpm run test:unit --run --maxWorkers=4 --hookTimeout=300000 --testTimeout=300000
         runHook postCheck
       '';
-    };
+    });
   });
 
 
