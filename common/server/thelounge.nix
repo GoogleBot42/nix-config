@@ -61,10 +61,6 @@ in
     # The state directory holds secrets (VAPID keys, password hashes) that
     # thelounge writes with the unit's umask; keep them owner-only.
     systemd.services.thelounge.serviceConfig = {
-      # Upstream's unit never restarts: a single crash leaves IRC down until
-      # someone notices.
-      Restart = "on-failure";
-      RestartSec = "10s";
       UMask = "0077";
       StateDirectoryMode = "0750";
     };
