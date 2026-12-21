@@ -88,8 +88,13 @@
         # no longer exist. A service worker script is an entry document too: its
         # precache list holds fixed-length hashes, and a 304 means it never updates.
         mkFreshIndexHost = external: internal: indexPaths:
+          mkFreshHost external internal (map (p: "= ${p}") indexPaths);
+        # The same, for entry documents that only an nginx location match can
+        # describe, such as a single-page app answering on every path beside its
+        # assets.
+        mkFreshHost = external: internal: matches:
           mkHost external ({ "/" = proxyLocation internal; } // lib.genAttrs
-            (map (p: "= ${p}") indexPaths)
+            matches
             (_: {
               proxyPass = internal;
               extraConfig = ''
@@ -110,14 +115,14 @@
           };
       in
       lib.mkMerge [
-        (mkVirtualHost "bazarr.s0.neet.dev" "http://servarr.containers:6767")
+        (mkFreshIndexHost "bazarr.s0.neet.dev" "http://servarr.containers:6767" [ "/sw.js" ])
         (mkVirtualHost "radarr.s0.neet.dev" "http://servarr.containers:7878")
         (mkVirtualHost "lidarr.s0.neet.dev" "http://servarr.containers:8686")
         (mkVirtualHost "sonarr.s0.neet.dev" "http://servarr.containers:8989")
         (mkVirtualHost "prowlarr.s0.neet.dev" "http://servarr.containers:9696")
         (mkVirtualHost "transmission.s0.neet.dev" "http://transmission.containers:8080")
-        (mkVirtualHost "unifi.s0.neet.dev" "https://localhost:8443")
-        (mkFreshIndexHost "jellyfin.s0.neet.dev" "http://localhost:8096" [ "/web/" "/web/index.html" ])
+        (mkFreshHost "unifi.s0.neet.dev" "https://localhost:8443" [ "~ ^/manage/(?!angular/)" ])
+        (mkFreshIndexHost "jellyfin.s0.neet.dev" "http://localhost:8096" [ "/web/" "/web/index.html" "/web/serviceworker.js" ])
         (mkStaticHost "s0.neet.dev" config.services.dashy.finalDrv)
         {
           # Landing page LAN redirect
@@ -127,7 +132,7 @@
             globalRedirect = "s0.neet.dev";
           };
         }
-        (mkVirtualHost "ha.s0.neet.dev" "http://localhost:${toString config.services.home-assistant.config.http.server_port}")
+        (mkFreshIndexHost "ha.s0.neet.dev" "http://localhost:${toString config.services.home-assistant.config.http.server_port}" [ "/service_worker.js" ])
         (mkVirtualHost "esphome.s0.neet.dev" "http://localhost:6052")
         (mkVirtualHost "zigbee.s0.neet.dev" "http://localhost:55834")
         {
