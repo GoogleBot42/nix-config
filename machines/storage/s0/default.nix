@@ -81,10 +81,12 @@
         mkVirtualHost = external: internal:
           mkHost external { "/" = proxyLocation internal; };
         # A proxied app whose entry documents must never be served from the
-        # client's cache. ASP.NET apps served out of the Nix store derive their
-        # static-file ETag from the 1970 store mtime and the file length, so a new
-        # release whose index.html keeps its length answers 304 to the old ETag and
-        # leaves clients on an index.html whose bundle URLs no longer exist.
+        # client's cache. Apps served out of the Nix store (ASP.NET, Express)
+        # derive their static-file ETag from the 1970 store mtime and the file
+        # length, so a new release whose entry document keeps its length answers
+        # 304 to the old ETag and leaves clients on a document whose bundle URLs
+        # no longer exist. A service worker script is an entry document too: its
+        # precache list holds fixed-length hashes, and a 304 means it never updates.
         mkFreshIndexHost = external: internal: indexPaths:
           mkHost external ({ "/" = proxyLocation internal; } // lib.genAttrs
             (map (p: "= ${p}") indexPaths)
@@ -138,7 +140,7 @@
         (mkVirtualHost "vacuum.s0.neet.dev" "http://192.168.1.125") # valetudo
         (mkVirtualHost "sandman.s0.neet.dev" "http://192.168.0.109:3000") # es
         (mkVirtualHost "todo.s0.neet.dev" "http://localhost:${toString config.services.vikunja.port}")
-        (mkVirtualHost "budget.s0.neet.dev" "http://localhost:${toString config.services.actual.settings.port}") # actual budget
+        (mkFreshIndexHost "budget.s0.neet.dev" "http://localhost:${toString config.services.actual.settings.port}" [ "/" "/index.html" "/sw.js" ]) # actual budget
         (mkVirtualHost "linkwarden.s0.neet.dev" "http://localhost:${toString config.services.linkwarden.port}")
         (mkVirtualHost "memos.s0.neet.dev" "http://localhost:${toString config.services.memos.settings.MEMOS_PORT}")
         (mkVirtualHost "outline.s0.neet.dev" "http://localhost:${toString config.services.outline.port}")
