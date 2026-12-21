@@ -106,7 +106,8 @@ in
       HINDSIGHT_BANK_ID = "hermes";
     };
 
-    environmentFiles = [ "/etc/hermes-env" ];
+    # The dashboard file holds the Webapp's sign-in credentials.
+    environmentFiles = [ "/etc/hermes-env" "/etc/hermes-dashboard-env" ];
 
     settings = {
       model = {
@@ -129,7 +130,15 @@ in
       approvals.mode = "off";
       memory.provider = "hindsight";
       agent.restart_drain_timeout = 180;
-      dashboard.public_url = "https://hermes.fry.neet.dev";
+      # Served by the gateway itself. A public URL makes Hermes require a
+      # sign-in provider on every listener of the process that reads it, so
+      # it is only ever set together with the credentials above.
+      webapp = {
+        enabled = true;
+        host = "0.0.0.0";
+        port = 9119;
+        public_url = "https://hermes.fry.neet.dev";
+      };
     };
   };
 
@@ -139,30 +148,6 @@ in
   # systemd-run --user, which only exists while the user is logged in unless
   # the user lingers.
   users.users.${hermesUser}.linger = true;
-
-  systemd.services.hermes-dashboard = {
-    description = "Hermes Agent web dashboard";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "network-online.target" ];
-    wants = [ "network-online.target" ];
-    environment = {
-      HOME = hermesStateDir;
-      HERMES_HOME = "${hermesStateDir}/.hermes";
-    };
-    path = config.systemd.services.hermes-agent.path;
-    script = ''
-      exec hermes dashboard --host 0.0.0.0 --port 9119 --no-open --skip-build
-    '';
-    serviceConfig = mkService {
-      EnvironmentFile = "/etc/hermes-dashboard-env";
-      WorkingDirectory = "/home/googlebot/workspace";
-      NoNewPrivileges = true;
-      ProtectSystem = "strict";
-      ProtectHome = false;
-      ReadWritePaths = [ hermesStateDir "/home/googlebot/workspace" ];
-      PrivateTmp = true;
-    };
-  };
 
   home-manager.users.googlebot.home.sessionVariables = {
     HERMES_HOME = "${hermesStateDir}/.hermes";
