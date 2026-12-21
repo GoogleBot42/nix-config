@@ -117,6 +117,7 @@ in
 
   home.packages = lib.mkIf thisMachineIsPersonal [
     pkgs.claude-code
+    pkgs.wl-clipboard # claude-code reads pasted images through wl-paste
     pkgs.dotnetCorePackages.dotnet_9.sdk # For Godot-Mono VSCode-Extension CSharp
   ];
 }
