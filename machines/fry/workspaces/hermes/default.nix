@@ -45,20 +45,25 @@ let
       cp -r ${src}/hindsight-integrations/hermes $out
     '';
 
-  # The plugin's only import outside Hermes in local_external mode. Its
+  # The plugin's only import outside Hermes in local_external mode, built from
+  # the sdist pinned in the plugin's uv.lock (the plugin requires <2). Its
   # dependencies all ship in the sealed Hermes venv, and adding them here would
-  # trip the module's plugin/core collision check. Version follows the
-  # plugin's uv.lock (the plugin requires <2).
-  hindsightClient = config.services.hermes-agent.package.python.pkgs.buildPythonPackage rec {
-    pname = "hindsight-client";
-    version = "1.2.0";
-    format = "wheel";
-    src = pkgs.fetchurl {
-      url = "https://files.pythonhosted.org/packages/6a/d0/848c7734d37215df53353dcea3de326ecc3bab6d908a12621530f5b81562/hindsight_client-${version}-py3-none-any.whl";
-      sha256 = "690c728a17207a9e4df0b26c32abd1dfee627d1895615881f30ed709ab4126c3";
+  # trip the module's plugin/core collision check.
+  hindsightClient =
+    let
+      pythonPkgs = config.services.hermes-agent.package.python.pkgs;
+    in
+    pythonPkgs.buildPythonPackage rec {
+      pname = "hindsight-client";
+      version = "1.2.0";
+      pyproject = true;
+      src = pkgs.fetchurl {
+        url = "https://files.pythonhosted.org/packages/ba/a8/6b4db73bdd040b4aa4f317cc7428e027c65f164f2ae0d65e488251ad8369/hindsight_client-${version}.tar.gz";
+        sha256 = "1e2dd46ee6e733749173cf6535d435899a89f96cce91dda92eafcf80cfa4a5c5";
+      };
+      build-system = [ pythonPkgs.hatchling ];
+      dontCheckRuntimeDeps = true;
     };
-    dontCheckRuntimeDeps = true;
-  };
 in
 {
   imports = [
