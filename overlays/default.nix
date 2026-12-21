@@ -104,6 +104,17 @@ final: prev:
 
   pgs = prev.callPackage ../pkgs/pgs { };
 
+  # ML-DSA-44/Ed25519 keys in the SSH agent integration: parsing so such a
+  # key can be handed to ssh-agent, and generating one in the entry editor.
+  # Upstream keepassxreboot/keepassxc#13522 at da6d9d1, milestone 2.8.1; drop
+  # this once the pinned KeePassXC contains it. OpenSSH is on the test path
+  # so the suite checks a generated key against ssh-keygen instead of
+  # skipping that test.
+  keepassxc = prev.keepassxc.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./keepassxc-mldsa44-ed25519-agent-keys.patch ];
+    nativeCheckInputs = (old.nativeCheckInputs or [ ]) ++ [ final.openssh ];
+  });
+
   # Without strict-caller an empty allow list means everyone may call; with
   # it an empty list means nobody may. A non-empty list behaves the same
   # either way.

@@ -1,0 +1,409 @@
+From da6d9d15281fc446d8ce6a3b1150204d5851196e Mon Sep 17 00:00:00 2001
+From: Toni Spets <toni.spets@iki.fi>
+Date: Mon, 13 Jul 2026 14:09:16 +0300
+Subject: [PATCH] SSH Agent: Add full support for ML-DSA-44/Ed25519 keys
+
+Closes #13507
+---
+ src/gui/entry/EditEntryWidget.cpp    |   1 +
+ src/sshagent/OpenSSHKey.cpp          |   2 +
+ src/sshagent/OpenSSHKeyGen.cpp       |  48 +++++++++++++
+ src/sshagent/OpenSSHKeyGen.h         |   5 ++
+ src/sshagent/OpenSSHKeyGenDialog.cpp |  12 ++++
+ tests/TestOpenSSHKey.cpp             |  73 +++++++++++++++++++
+ tests/TestOpenSSHKey.h               |   1 +
+ tests/TestSSHAgent.cpp               | 102 +++++++++++++++++++++++++++
+ tests/TestSSHAgent.h                 |   4 ++
+ 9 files changed, 248 insertions(+)
+
+diff --git a/src/gui/entry/EditEntryWidget.cpp b/src/gui/entry/EditEntryWidget.cpp
+index 94d96e4ddd..c707857a0b 100644
+--- a/src/gui/entry/EditEntryWidget.cpp
++++ b/src/gui/entry/EditEntryWidget.cpp
+@@ -953,6 +953,7 @@ void EditEntryWidget::generatePrivateKey()
+             keyPrefix = "id_ecdsa";
+         } else {
+             keyPrefix.replace("ssh-", "id_");
++            keyPrefix.replace('-', '_');
+         }
+ 
+         for (int i = 0; i < 10; i++) {
+diff --git a/src/sshagent/OpenSSHKey.cpp b/src/sshagent/OpenSSHKey.cpp
+index 5b10056ff7..5eaa9755be 100644
+--- a/src/sshagent/OpenSSHKey.cpp
++++ b/src/sshagent/OpenSSHKey.cpp
+@@ -556,6 +556,7 @@ bool OpenSSHKey::readPublic(BinaryStream& stream)
+         { "ssh-ed25519",                        {STR_PART} },
+         { "sk-ecdsa-sha2-nistp256@openssh.com", {STR_PART, STR_PART, STR_PART} },
+         { "sk-ssh-ed25519@openssh.com",         {STR_PART, STR_PART} },
++        { "ssh-mldsa44-ed25519",                {STR_PART} },
+     };
+     // clang-format on
+ 
+@@ -587,6 +588,7 @@ bool OpenSSHKey::readPrivate(BinaryStream& stream)
+         { "ssh-ed25519",                        {STR_PART, STR_PART} },
+         { "sk-ecdsa-sha2-nistp256@openssh.com", {STR_PART, STR_PART, STR_PART, UINT8_PART, STR_PART, STR_PART} },
+         { "sk-ssh-ed25519@openssh.com",         {STR_PART, STR_PART, UINT8_PART, STR_PART, STR_PART} },
++        { "ssh-mldsa44-ed25519",                {STR_PART, STR_PART} },
+     };
+     // clang-format on
+ 
+diff --git a/src/sshagent/OpenSSHKeyGen.cpp b/src/sshagent/OpenSSHKeyGen.cpp
+index 431686df38..c9da80ac1f 100644
+--- a/src/sshagent/OpenSSHKeyGen.cpp
++++ b/src/sshagent/OpenSSHKeyGen.cpp
+@@ -25,6 +25,9 @@
+ #include <botan/ec_group.h>
+ #include <botan/ecdsa.h>
+ #include <botan/ed25519.h>
++#ifdef BOTAN_HAS_ML_DSA
++#include <botan/ml_dsa.h>
++#endif
+ #include <botan/rsa.h>
+ #include <botan/version.h>
+ #if BOTAN_VERSION_CODE >= BOTAN_VERSION_CODE_FOR(3, 11, 0)
+@@ -149,4 +152,49 @@ namespace OpenSSHKeyGen
+             return false;
+         }
+     }
++
++#ifdef BOTAN_HAS_ML_DSA
++    bool generateMLDSA44Ed25519(OpenSSHKey& key)
++    {
++        auto rng = randomGen()->getRng();
++
++        try {
++            Botan::ML_DSA_PrivateKey mldsaKey(*rng, Botan::ML_DSA_Mode(Botan::DilithiumMode::ML_DSA_4x4));
++            Botan::Ed25519_PrivateKey ed25519Key(*rng);
++
++            // Composite public key: ML-DSA-44 public key (1312 bytes) || Ed25519 public key (32 bytes)
++            QByteArray compositePublicKey;
++            compositePublicKey.append(reinterpret_cast<const char*>(mldsaKey.raw_public_key_bits().data()),
++                                      mldsaKey.raw_public_key_bits().size());
++            compositePublicKey.append(reinterpret_cast<const char*>(ed25519Key.get_public_key().data()),
++                                      ed25519Key.get_public_key().size());
++
++            QByteArray publicData;
++            BinaryStream publicStream(&publicData);
++            publicStream.writeString(compositePublicKey);
++
++            // Composite private key: ML-DSA-44 private key || Ed25519 seed (32 bytes)
++            // Ed25519 raw private key is seed (32 bytes) || public key (32 bytes); OpenSSH only needs the seed
++            auto ed25519Priv = ed25519Key.raw_private_key_bits();
++            QByteArray compositePrivateKey;
++            compositePrivateKey.append(reinterpret_cast<const char*>(mldsaKey.raw_private_key_bits().data()),
++                                       mldsaKey.raw_private_key_bits().size());
++            compositePrivateKey.append(reinterpret_cast<const char*>(ed25519Priv.data()), 32);
++
++            QByteArray privateData;
++            BinaryStream privateStream(&privateData);
++            privateStream.writeString(compositePublicKey);
++            privateStream.writeString(compositePrivateKey);
++
++            key.setType("ssh-mldsa44-ed25519");
++            key.setCheck(randomGen()->randomUInt(std::numeric_limits<quint32>::max() - 1) + 1);
++            key.setPublicData(publicData);
++            key.setPrivateData(privateData);
++            key.setComment("id_mldsa44_ed25519");
++            return true;
++        } catch (const std::exception&) {
++            return false;
++        }
++    }
++#endif
+ } // namespace OpenSSHKeyGen
+diff --git a/src/sshagent/OpenSSHKeyGen.h b/src/sshagent/OpenSSHKeyGen.h
+index dfe122ac0f..2dab3bb33e 100644
+--- a/src/sshagent/OpenSSHKeyGen.h
++++ b/src/sshagent/OpenSSHKeyGen.h
+@@ -18,6 +18,8 @@
+ #ifndef KEEPASSXC_OPENSSHKEYGEN_H
+ #define KEEPASSXC_OPENSSHKEYGEN_H
+ 
++#include <botan/build.h>
++
+ class OpenSSHKey;
+ 
+ namespace OpenSSHKeyGen
+@@ -25,6 +27,9 @@ namespace OpenSSHKeyGen
+     bool generateRSA(OpenSSHKey& key, int bits);
+     bool generateECDSA(OpenSSHKey& key, int bits);
+     bool generateEd25519(OpenSSHKey& key);
++#ifdef BOTAN_HAS_ML_DSA
++    bool generateMLDSA44Ed25519(OpenSSHKey& key);
++#endif
+ } // namespace OpenSSHKeyGen
+ 
+ #endif
+diff --git a/src/sshagent/OpenSSHKeyGenDialog.cpp b/src/sshagent/OpenSSHKeyGenDialog.cpp
+index e42375f5f9..f1f5a2254f 100644
+--- a/src/sshagent/OpenSSHKeyGenDialog.cpp
++++ b/src/sshagent/OpenSSHKeyGenDialog.cpp
+@@ -22,6 +22,7 @@
+ #include "ui_OpenSSHKeyGenDialog.h"
+ #include <QHostInfo>
+ #include <QProcessEnvironment>
++#include <botan/build.h>
+ 
+ OpenSSHKeyGenDialog::OpenSSHKeyGenDialog(QWidget* parent)
+     : QDialog(parent)
+@@ -37,6 +38,9 @@ OpenSSHKeyGenDialog::OpenSSHKeyGenDialog(QWidget* parent)
+     m_ui->typeComboBox->addItem("Ed25519");
+     m_ui->typeComboBox->addItem("RSA");
+     m_ui->typeComboBox->addItem("ECDSA");
++#ifdef BOTAN_HAS_ML_DSA
++    m_ui->typeComboBox->addItem("ML-DSA-44/Ed25519");
++#endif
+ 
+     QString user = QProcessEnvironment::systemEnvironment().value("USER");
+     m_ui->commentLineEdit->setText(user + "@" + QHostInfo::localHostName());
+@@ -67,6 +71,10 @@ void OpenSSHKeyGenDialog::typeChanged()
+         m_ui->bitsComboBox->addItem("384");
+         m_ui->bitsComboBox->addItem("521");
+         m_ui->bitsComboBox->setCurrentText("256");
++#ifdef BOTAN_HAS_ML_DSA
++    } else if (m_ui->typeComboBox->currentText() == QString("ML-DSA-44/Ed25519")) {
++        m_ui->bitsComboBox->addItem("512");
++#endif
+     }
+ }
+ 
+@@ -84,6 +92,10 @@ void OpenSSHKeyGenDialog::accept()
+         OpenSSHKeyGen::generateRSA(*m_key, bits);
+     } else if (m_ui->typeComboBox->currentText() == QString("ECDSA")) {
+         OpenSSHKeyGen::generateECDSA(*m_key, bits);
++#ifdef BOTAN_HAS_ML_DSA
++    } else if (m_ui->typeComboBox->currentText() == QString("ML-DSA-44/Ed25519")) {
++        OpenSSHKeyGen::generateMLDSA44Ed25519(*m_key);
++#endif
+     } else {
+         reject();
+         return;
+diff --git a/tests/TestOpenSSHKey.cpp b/tests/TestOpenSSHKey.cpp
+index 0a64424b8c..c3e0262fd2 100644
+--- a/tests/TestOpenSSHKey.cpp
++++ b/tests/TestOpenSSHKey.cpp
+@@ -566,3 +566,76 @@ void TestOpenSSHKey::testParseED25519SecurityKey()
+     QCOMPARE(key.fingerprint(), QString("SHA256:PGtS5WvbnYmNqFIeRbzO6cVP9GLh8eEzENgkHp02XIA"));
+     QCOMPARE(keyString, key.privateKey());
+ }
++
++void TestOpenSSHKey::testParseMLDSA44Ed25519()
++{
++    const QString keyString = QString("-----BEGIN OPENSSH PRIVATE KEY-----\n"
++                                      "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAFWwAAABNzc2gtbW\n"
++                                      "xkc2E0NC1lZDI1NTE5AAAFQGnwujmDxLmDScsbM5l22m9A8HGA8jqNpk+PfBcYVloGAmAc\n"
++                                      "uEPkiuJhHPNFOcw+gaVkDXegHXBekI1nu5Kcl9EGbfaSeqQOHIi8QcJ+/OXfxtX4gOq/uz\n"
++                                      "QWOyASotPVesCFJOXp0ZNxCEdZTjpiEHwnGEHqQelMGdiH6OgiVdyK0xk6eKS94BtaT1Ro\n"
++                                      "GjMEtlnFzcB+mrXtiFZOd3Wb8Qk8+f+vDzf88wi/I88Ey7s31PEtC8WQ66Pct6qVKw5XDg\n"
++                                      "xlJ0x6uCQExRPCzVK18AZG0L7J87gx918pqkxHnMAT5VOmT4+/roqq317lNEKgU9pP5dl5\n"
++                                      "p7/jxXqGH+7sA6VZkPYCU6si3pGI97ZFs1JJ231HhDIh3zonZYcjFnFA0rVV8TK0nUaSkq\n"
++                                      "uGwVAh1SVlu/Dy2Ln6WG/EFUiX/vAn2dwcItUjhY4HuHJT2mBs3m2DPOlEbLHXaikEYNcl\n"
++                                      "gMCYBJ+BvMuXjbIZN4CAq4jL5PZze0AFvS4xQf1CWVadG79ots2B9GN8SmCfyEbjFrCXSE\n"
++                                      "tVq0D0B9csJuRu+uUbFQp8Fek3sRwkTE/VVYn0xx0tlTAkdCB/ojV++BRSCq9SuZl+zoMT\n"
++                                      "EPcg53b9x+lXUkRkeAe2+38EYOfwVXywzwlDbShO1Btrlsu5mER9XeChHb2DgetldzHWs5\n"
++                                      "hjlBYO+8t302Key6zZLQomhrcjI0LsfSXiLo/Vit/xDETZ56nPjiJGavPyiuD+nnwUoAzM\n"
++                                      "RgQRBuTBC/VXup/CephC2KTqPuiEX8gauR57HgRbzNXrtmV/j2PV8ELiob7DL3dH9a+Ss2\n"
++                                      "K7t/EKiVRm3dNhq3mIFTiyKSbUeq+8WZcap3jV7oxnhpQX3WOMtaUgJIKUsxfP+byzCP9H\n"
++                                      "s+Fu4bW9Bdu6XKhGqc9YavQCde44Vlfihb+YsiBY5y+qxMEDOBTeob6cb0BjrSjS1I91Xb\n"
++                                      "26czd+snGnJBPcBhCAyizqI7WoqE8vQLrMk66IKYCAmKodlrLcH2mK7hzg2ZjExGl7ZMB2\n"
++                                      "ivClfrH68SokM41aKEiywYjaTIG90VNuLlTEU9q/5EBrLEkzs120QGP6QeZowI4Ef/tK+Q\n"
++                                      "uNPCwUJMjAoRHGphCAjq7ORvOxdDr06iibYJOqZpT5/SqAVHZcwSB9xbyGf/QJzPfEe5zb\n"
++                                      "jZi5gCt89Mecaea5JfUluLhLOxmvLY1fsgqEec93R3Ejrxr7rctZmbVdmyGCNkcXEy3DKu\n"
++                                      "38GUYMEtuZsUVwO6jXxqVM0kor7pI/DHWWUDIXOlpq9YWDbvD9x1iX8wfcrAvS0FYlE0R3\n"
++                                      "HcoktTRJV/j25Zeajk1U3GOaUkVJ52+24sx96KjguDluM7D85oSZUG7MaxTwuv0vOZmDrx\n"
++                                      "0RlN2WjBtgNAruCxX+USXPOG3V7luoHUawQ6R06r3dZnMkYHzinxT9rqwlNHBIDEm7l8w7\n"
++                                      "yjNvd0JnJTusZnMoYjiatZzFMycBp+YqNdDQUpjfASmVc9cij7MFpcZxMh/Fivfq357JGR\n"
++                                      "RWlcSZs5cyzcfMr5m0WSZeLcv6fyg4Z5a4VNBYEF+LQ4ogmZLVY6AgQta69GyBprKGxUOo\n"
++                                      "NU8/sEBsXChEVt/m5gIO4znG1sYUctCieyfhTl0WDIOraoWWwsLwFxN0sFxU+9dub2q/Nc\n"
++                                      "h9Zr8eq97DJaSN00QShHkj5dHdfvaBulZom/lnANVE37L8D7CqrsZO7s/scIPWh1Xrimc2\n"
++                                      "y1fI+Nfwibs1eENZmQ6Tg8uIGFdkLFAUbljTX8jNPeMaITT+/5mzxobe4ZW/7eh7uwAABc\n"
++                                      "gRFaQ5ERWkOQAAABNzc2gtbWxkc2E0NC1lZDI1NTE5AAAFQGnwujmDxLmDScsbM5l22m9A\n"
++                                      "8HGA8jqNpk+PfBcYVloGAmAcuEPkiuJhHPNFOcw+gaVkDXegHXBekI1nu5Kcl9EGbfaSeq\n"
++                                      "QOHIi8QcJ+/OXfxtX4gOq/uzQWOyASotPVesCFJOXp0ZNxCEdZTjpiEHwnGEHqQelMGdiH\n"
++                                      "6OgiVdyK0xk6eKS94BtaT1RoGjMEtlnFzcB+mrXtiFZOd3Wb8Qk8+f+vDzf88wi/I88Ey7\n"
++                                      "s31PEtC8WQ66Pct6qVKw5XDgxlJ0x6uCQExRPCzVK18AZG0L7J87gx918pqkxHnMAT5VOm\n"
++                                      "T4+/roqq317lNEKgU9pP5dl5p7/jxXqGH+7sA6VZkPYCU6si3pGI97ZFs1JJ231HhDIh3z\n"
++                                      "onZYcjFnFA0rVV8TK0nUaSkquGwVAh1SVlu/Dy2Ln6WG/EFUiX/vAn2dwcItUjhY4HuHJT\n"
++                                      "2mBs3m2DPOlEbLHXaikEYNclgMCYBJ+BvMuXjbIZN4CAq4jL5PZze0AFvS4xQf1CWVadG7\n"
++                                      "9ots2B9GN8SmCfyEbjFrCXSEtVq0D0B9csJuRu+uUbFQp8Fek3sRwkTE/VVYn0xx0tlTAk\n"
++                                      "dCB/ojV++BRSCq9SuZl+zoMTEPcg53b9x+lXUkRkeAe2+38EYOfwVXywzwlDbShO1Btrls\n"
++                                      "u5mER9XeChHb2DgetldzHWs5hjlBYO+8t302Key6zZLQomhrcjI0LsfSXiLo/Vit/xDETZ\n"
++                                      "56nPjiJGavPyiuD+nnwUoAzMRgQRBuTBC/VXup/CephC2KTqPuiEX8gauR57HgRbzNXrtm\n"
++                                      "V/j2PV8ELiob7DL3dH9a+Ss2K7t/EKiVRm3dNhq3mIFTiyKSbUeq+8WZcap3jV7oxnhpQX\n"
++                                      "3WOMtaUgJIKUsxfP+byzCP9Hs+Fu4bW9Bdu6XKhGqc9YavQCde44Vlfihb+YsiBY5y+qxM\n"
++                                      "EDOBTeob6cb0BjrSjS1I91Xb26czd+snGnJBPcBhCAyizqI7WoqE8vQLrMk66IKYCAmKod\n"
++                                      "lrLcH2mK7hzg2ZjExGl7ZMB2ivClfrH68SokM41aKEiywYjaTIG90VNuLlTEU9q/5EBrLE\n"
++                                      "kzs120QGP6QeZowI4Ef/tK+QuNPCwUJMjAoRHGphCAjq7ORvOxdDr06iibYJOqZpT5/SqA\n"
++                                      "VHZcwSB9xbyGf/QJzPfEe5zbjZi5gCt89Mecaea5JfUluLhLOxmvLY1fsgqEec93R3Ejrx\n"
++                                      "r7rctZmbVdmyGCNkcXEy3DKu38GUYMEtuZsUVwO6jXxqVM0kor7pI/DHWWUDIXOlpq9YWD\n"
++                                      "bvD9x1iX8wfcrAvS0FYlE0R3HcoktTRJV/j25Zeajk1U3GOaUkVJ52+24sx96KjguDluM7\n"
++                                      "D85oSZUG7MaxTwuv0vOZmDrx0RlN2WjBtgNAruCxX+USXPOG3V7luoHUawQ6R06r3dZnMk\n"
++                                      "YHzinxT9rqwlNHBIDEm7l8w7yjNvd0JnJTusZnMoYjiatZzFMycBp+YqNdDQUpjfASmVc9\n"
++                                      "cij7MFpcZxMh/Fivfq357JGRRWlcSZs5cyzcfMr5m0WSZeLcv6fyg4Z5a4VNBYEF+LQ4og\n"
++                                      "mZLVY6AgQta69GyBprKGxUOoNU8/sEBsXChEVt/m5gIO4znG1sYUctCieyfhTl0WDIOrao\n"
++                                      "WWwsLwFxN0sFxU+9dub2q/Nch9Zr8eq97DJaSN00QShHkj5dHdfvaBulZom/lnANVE37L8\n"
++                                      "D7CqrsZO7s/scIPWh1Xrimc2y1fI+Nfwibs1eENZmQ6Tg8uIGFdkLFAUbljTX8jNPeMaIT\n"
++                                      "T+/5mzxobe4ZW/7eh7uwAAAEA729Hx0HE/84jymlg/25CT7giQ/7dJ4FV17bD7jRlau2bh\n"
++                                      "zJbVgl1HJy34wtbTjYVPEsONQMXMiiH6Tn6FlJXUAAAAGW1sZHNhNDQtZWQyNTUxOUBrZW\n"
++                                      "VwYXNzeGMBAgME\n"
++                                      "-----END OPENSSH PRIVATE KEY-----\n");
++
++    const QByteArray keyData = keyString.toLatin1();
++
++    OpenSSHKey key;
++    QVERIFY(key.parsePKCS1PEM(keyData));
++    QVERIFY(!key.encrypted());
++    QCOMPARE(key.cipherName(), QString("none"));
++    QCOMPARE(key.type(), QString("ssh-mldsa44-ed25519"));
++    QCOMPARE(key.comment(), QString("mldsa44-ed25519@keepassxc"));
++    QCOMPARE(key.fingerprint(), QString("SHA256:1X0txPmLRcvOuD4L/ZIqKDdS8mzuObkSYj2RmPYGJ8s"));
++    QCOMPARE(keyString, key.privateKey());
++}
+diff --git a/tests/TestOpenSSHKey.h b/tests/TestOpenSSHKey.h
+index b80ff919c4..1f3f61ea27 100644
+--- a/tests/TestOpenSSHKey.h
++++ b/tests/TestOpenSSHKey.h
+@@ -43,6 +43,7 @@ private slots:
+     void testDecryptUTF8();
+     void testParseECDSASecurityKey();
+     void testParseED25519SecurityKey();
++    void testParseMLDSA44Ed25519();
+ };
+ 
+ #endif // TESTOPENSSHKEY_H
+diff --git a/tests/TestSSHAgent.cpp b/tests/TestSSHAgent.cpp
+index 6ff0f18a7a..60c082cd76 100644
+--- a/tests/TestSSHAgent.cpp
++++ b/tests/TestSSHAgent.cpp
+@@ -293,6 +293,108 @@ void TestSSHAgent::testKeyGenEd25519()
+     QVERIFY(agent.checkIdentity(key, keyInAgent) && !keyInAgent);
+ }
+ 
++#ifdef BOTAN_HAS_ML_DSA
++void TestSSHAgent::testKeyGenMLDSA44Ed25519()
++{
++    // ML-DSA-44/Ed25519 keys are only supported starting with OpenSSH 10.6
++    QProcess sshQuery;
++    sshQuery.start("ssh", {"-Q", "key"});
++    if (!sshQuery.waitForFinished()
++        || !QString::fromLatin1(sshQuery.readAllStandardOutput()).split('\n').contains("ssh-mldsa44-ed25519")) {
++        QSKIP("Installed OpenSSH does not support ssh-mldsa44-ed25519 keys");
++    }
++
++    OpenSSHKey key;
++    QVERIFY(OpenSSHKeyGen::generateMLDSA44Ed25519(key));
++    QCOMPARE(key.type(), QString("ssh-mldsa44-ed25519"));
++
++    SSHAgent agent;
++    agent.setEnabled(true);
++    agent.setAuthSockOverride(m_agentSocketFileName);
++    QVERIFY(agent.isAgentRunning());
++
++    KeeAgentSettings settings;
++    bool keyInAgent;
++    QVERIFY(agent.addIdentity(key, settings, m_uuid));
++    QVERIFY(agent.checkIdentity(key, keyInAgent) && keyInAgent);
++    QVERIFY(agent.removeIdentity(key));
++    QVERIFY(agent.checkIdentity(key, keyInAgent) && !keyInAgent);
++
++    struct CmdResult
++    {
++        int exitCode;
++        QByteArray stdout;
++        QByteArray stderr;
++    };
++    // Runs a command to completion, optionally feeding `input` on stdin. A non-zero exit
++    // code is also returned if the process did not finish in time.
++    auto runCommand = [](const QString& program, const QStringList& args, const QByteArray& input = {}) {
++        QProcess process;
++        process.start(program, args);
++        if (!input.isEmpty()) {
++            process.write(input);
++        }
++        process.closeWriteChannel();
++        process.waitForFinished(15000);
++        return CmdResult{process.exitCode(), process.readAllStandardOutput(), process.readAllStandardError()};
++    };
++
++    const QByteArray privateKey = key.privateKey().toUtf8();
++    const QByteArray publicKey = key.publicKey().toUtf8();
++    const QByteArray data = "keepassxc mldsa44-ed25519 sign test";
++    TemporaryFile privateKeyFile;
++    TemporaryFile allowedSignersFile;
++    TemporaryFile signatureFile;
++
++    QVERIFY(privateKeyFile.open());
++    QCOMPARE(privateKeyFile.write(privateKey), privateKey.size());
++    // ssh-keygen runs in a separate process, so the data must be flushed to disk first
++    QVERIFY(privateKeyFile.flush());
++    // ssh-keygen refuses to load a private key that is readable by group or others
++    QVERIFY(privateKeyFile.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
++
++    // ssh-keygen must be able to read our private key and derive the same public key
++    CmdResult extract = runCommand("ssh-keygen", {"-y", "-f", privateKeyFile.fileName()});
++    QVERIFY2(extract.exitCode == 0, qPrintable(extract.stderr));
++    QCOMPARE(extract.stdout.trimmed(), publicKey.trimmed());
++
++    // Sign the data; ssh-keygen reads the data from stdin and writes the signature to stdout
++    const QString namespaceId = "keepassxc-test";
++    CmdResult sign =
++        runCommand("ssh-keygen", {"-Y", "sign", "-f", privateKeyFile.fileName(), "-n", namespaceId, "-"}, data);
++    QVERIFY2(sign.exitCode == 0, qPrintable(sign.stderr));
++    QVERIFY(signatureFile.open());
++    QCOMPARE(signatureFile.write(sign.stdout), sign.stdout.size());
++    QVERIFY(signatureFile.flush());
++
++    // Verify the signature. The allowed signers file holds the user id and the public
++    // key; the signed data itself is fed on stdin.
++    const QString signerId = "keepassxc-test-signer";
++    const QByteArray allowedSigners = QString("%1 %2\n").arg(signerId, QString::fromUtf8(publicKey.trimmed())).toUtf8();
++    QVERIFY(allowedSignersFile.open());
++    QCOMPARE(allowedSignersFile.write(allowedSigners), allowedSigners.size());
++    QVERIFY(allowedSignersFile.flush());
++
++    const QStringList verifyArgs = {"-Y",
++                                    "verify",
++                                    "-f",
++                                    allowedSignersFile.fileName(),
++                                    "-I",
++                                    signerId,
++                                    "-n",
++                                    namespaceId,
++                                    "-s",
++                                    signatureFile.fileName(),
++                                    "-"};
++    CmdResult verify = runCommand("ssh-keygen", verifyArgs, data);
++    QVERIFY2(verify.exitCode == 0, qPrintable(verify.stderr));
++
++    // Negative control: the signature must not verify for different data
++    CmdResult tamperedVerify = runCommand("ssh-keygen", verifyArgs, data + "tampered");
++    QVERIFY(tamperedVerify.exitCode != 0);
++}
++#endif
++
+ void TestSSHAgent::cleanupTestCase()
+ {
+     if (m_agentProcess.state() != QProcess::NotRunning) {
+diff --git a/tests/TestSSHAgent.h b/tests/TestSSHAgent.h
+index db06fd8069..ed05510dde 100644
+--- a/tests/TestSSHAgent.h
++++ b/tests/TestSSHAgent.h
+@@ -22,6 +22,7 @@
+ #include "util/TemporaryFile.h"
+ #include <QProcess>
+ #include <QUuid>
++#include <botan/build.h>
+ 
+ class TestSSHAgent : public QObject
+ {
+@@ -39,6 +40,9 @@ private slots:
+     void testKeyGenRSA();
+     void testKeyGenECDSA();
+     void testKeyGenEd25519();
++#ifdef BOTAN_HAS_ML_DSA
++    void testKeyGenMLDSA44Ed25519();
++#endif
+     void cleanupTestCase();
+ 
+ private:
