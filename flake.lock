@@ -67,11 +67,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1792463840,
-        "narHash": "sha256-/M3qZVYxn1yWL/ebGTUtBJ1TeUWilT95fQrQ5m9R1b4=",
+        "lastModified": 1797832119,
+        "narHash": "sha256-r4VTl64HxpJrAlFdSOAszmPHlwSn8hHYXCbHJVan0V4=",
         "owner": "GoogleBot42",
         "repo": "dailybot",
-        "rev": "4e0dd196e018e79cdc6efd261b9ab6f360bf0208",
+        "rev": "1c445c8d80193810907d1ee46275d390f0210b4b",
         "type": "github"
       },
       "original": {
