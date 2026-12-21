@@ -26,6 +26,39 @@ let
     HOME = hermesStateDir;
     HF_HOME = "${hermesStateDir}/.cache/huggingface";
   };
+
+  # Hindsight memory provider, pinned to the Hermes plugin catalog entry
+  # (plugin-catalog/hindsight.yaml). Memory providers are looked up by their
+  # directory name under $HERMES_HOME/plugins, so it is linked there as
+  # "hindsight"; the module's extraPlugins would name it "nix-managed-hindsight".
+  hindsightPlugin =
+    let
+      src = pkgs.fetchFromGitHub {
+        owner = "vectorize-io";
+        repo = "hindsight";
+        rev = "0aca9f80ec87237756c445ac27bf9e5affdc67fe";
+        sparseCheckout = [ "hindsight-integrations/hermes" ];
+        hash = "sha256-xc+/vd4HwQ0+vPWcbdkWWzT03GW0MsbaTtBv/7tzFss=";
+      };
+    in
+    pkgs.runCommand "hermes-plugin-hindsight-2.0.0" { } ''
+      cp -r ${src}/hindsight-integrations/hermes $out
+    '';
+
+  # The plugin's only import outside Hermes in local_external mode. Its
+  # dependencies all ship in the sealed Hermes venv, and adding them here would
+  # trip the module's plugin/core collision check. Version follows the
+  # plugin's uv.lock (the plugin requires <2).
+  hindsightClient = config.services.hermes-agent.package.python.pkgs.buildPythonPackage rec {
+    pname = "hindsight-client";
+    version = "1.2.0";
+    format = "wheel";
+    src = pkgs.fetchurl {
+      url = "https://files.pythonhosted.org/packages/6a/d0/848c7734d37215df53353dcea3de326ecc3bab6d908a12621530f5b81562/hindsight_client-${version}-py3-none-any.whl";
+      sha256 = "690c728a17207a9e4df0b26c32abd1dfee627d1895615881f30ed709ab4126c3";
+    };
+    dontCheckRuntimeDeps = true;
+  };
 in
 {
   imports = [
@@ -43,7 +76,8 @@ in
     createUser = false;
     workingDirectory = "/home/googlebot/workspace";
     extraPackages = with pkgs; [ nix git ripgrep fd jq codex himalaya tea ];
-    extraDependencyGroups = [ "hindsight" "web" ];
+    extraDependencyGroups = [ "web" ];
+    extraPythonPackages = [ hindsightClient ];
 
     environment = {
       SIGNAL_HTTP_URL = "http://127.0.0.1:8080";
@@ -177,6 +211,7 @@ in
     "d ${hermesStateDir}/hindsight 0700 ${hermesUser} ${hermesGroup} -"
     "d ${hermesStateDir}/.hermes 0700 ${hermesUser} ${hermesGroup} -"
     (mkManagedCopy "${hermesStateDir}/.hermes/config.yaml" "0640" "/etc/hermes-config.yaml")
+    "L+ ${hermesStateDir}/.hermes/plugins/hindsight - - - - ${hindsightPlugin}"
     "d ${hermesStateDir}/.config 0700 ${hermesUser} ${hermesGroup} -"
     "d ${hermesStateDir}/.config/himalaya 0700 ${hermesUser} ${hermesGroup} -"
     (mkManagedCopy "${hermesStateDir}/.config/himalaya/config.toml" "0600" "/etc/hermes-himalaya-config.toml")
