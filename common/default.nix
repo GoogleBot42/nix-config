@@ -81,9 +81,10 @@
     ];
     shell = pkgs.fish;
     openssh.authorizedKeys.keys = config.machines.ssh.userKeys;
-    hashedPassword = "$6$TuDO46rILr$gkPUuLKZe3psexhs8WFZMpzgEBGksE.c3Tjh1f8sD0KMC4oV89K2pqAABfl.Lpxu2jVdr5bgvR5cWnZRnji/r/";
+    hashedPasswordFile = config.age.secrets.googlebot-hashed-pw.path;
     uid = 1000;
   };
+  age.secrets.googlebot-hashed-pw.file = "${config.inputs.secrets}/googlebot-hashed-pw.age";
   users.users.root = {
     openssh.authorizedKeys.keys = config.machines.ssh.deployKeys;
   };

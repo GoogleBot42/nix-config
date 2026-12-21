@@ -237,9 +237,10 @@
   # ever reaches it from the local network, it cannot cross the router
   networking.interfaces.enp13s0.wakeOnLan.enable = true;
 
+  age.secrets.cris-hashed-pw.file = "${config.inputs.secrets}/cris-hashed-pw.age";
   users.users.cris = {
     isNormalUser = true;
-    hashedPassword = "$y$j9T$LMGwHVauFWAcAyWSSmcuS/$BQpDyjDHZZbvj54.ijvNb03tr7IgX9wcjYCuCxjSqf6";
+    hashedPasswordFile = config.age.secrets.cris-hashed-pw.path;
     uid = 1001;
     packages = with pkgs; [
       maestral
@@ -250,7 +251,7 @@
   # Dr. John A. Zoidberg
   users.users.john = {
     isNormalUser = true;
-    inherit (config.users.users.googlebot) hashedPassword packages;
+    inherit (config.users.users.googlebot) hashedPasswordFile packages;
     uid = 1002;
     # Steam creates the Steam Frame dongle connection system-wide and
     # NetworkManager only skips the polkit password prompt for this group

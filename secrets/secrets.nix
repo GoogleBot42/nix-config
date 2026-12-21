@@ -80,4 +80,8 @@ lib.mapAttrs (_: secret: secret // { publicKeys = lib.unique secret.publicKeys; 
   "mqtt-password-home-assistant.age".publicKeys = zigbee;
   "mqtt-password-valetudo.age".publicKeys = zigbee;
   "mqtt-password-opensleep.age".publicKeys = zigbee;
+
+  # Login password hashes
+  "googlebot-hashed-pw.age".publicKeys = everyone;
+  "cris-hashed-pw.age".publicKeys = media-center;
 }
