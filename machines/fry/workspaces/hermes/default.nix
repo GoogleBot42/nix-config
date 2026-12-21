@@ -112,7 +112,7 @@ in
     settings = {
       model = {
         provider = "openai-codex";
-        default = "gpt-5.6-sol";
+        default = "gpt-6.2-sol";
         context_length = 372000;
       };
       compression.threshold = 0.85;
@@ -157,7 +157,7 @@ in
   home-manager.users.googlebot.home.packages = with pkgs; [ codex signal-cli tea ];
 
   environment.etc."hermes-codex-config.toml".text = ''
-    model = "gpt-5.6-sol"
+    model = "gpt-6.2-sol"
     model_context_window = 372000
     model_reasoning_effort = "medium"
     sandbox_mode = "danger-full-access"
