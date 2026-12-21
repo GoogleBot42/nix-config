@@ -39,6 +39,7 @@ lib.mapAttrs (_: secret: secret // { publicKeys = lib.unique secret.publicKeys; 
 
   # services
   "wolframalpha.age".publicKeys = dailybot;
+  "mal-client-id.age".publicKeys = dailybot;
   "linkwarden-environment.age".publicKeys = linkwarden;
 
   # backups

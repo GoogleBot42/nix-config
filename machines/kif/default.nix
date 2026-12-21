@@ -84,6 +84,11 @@
   services.drastikbot = {
     enable = true;
     wolframAppIdFile = "/run/agenix/wolframalpha";
+    malClientIdFile = config.age.secrets.mal-client-id.path;
+  };
+  age.secrets.mal-client-id = {
+    file = "${config.inputs.secrets}/mal-client-id.age";
+    owner = config.services.drastikbot.user;
   };
   age.secrets.wolframalpha = {
     file = "${config.inputs.secrets}/wolframalpha.age";
