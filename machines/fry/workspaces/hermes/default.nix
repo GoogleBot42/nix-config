@@ -113,7 +113,7 @@ in
       model = {
         provider = "openai-codex";
         default = "gpt-6.2-sol";
-        context_length = 372000;
+        context_length = 500000;
       };
       compression.threshold = 0.85;
       toolsets = [ "all" ];
@@ -158,7 +158,7 @@ in
 
   environment.etc."hermes-codex-config.toml".text = ''
     model = "gpt-6.2-sol"
-    model_context_window = 372000
+    model_context_window = 500000
     model_reasoning_effort = "medium"
     sandbox_mode = "danger-full-access"
     approval_policy = "never"
