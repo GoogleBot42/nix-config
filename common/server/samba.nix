@@ -23,8 +23,11 @@
           "netbios name" = "smbnix";
           "use sendfile" = "yes";
           "min protocol" = "smb2";
-          "guest account" = "nobody";
-          "map to guest" = "bad user";
+          # No anonymous access: failed logins are rejected instead of being
+          # mapped to the guest account, and null sessions cannot list shares
+          # or users over IPC$.
+          "map to guest" = "never";
+          "restrict anonymous" = 2;
 
           # printing
           "load printers" = "yes";
@@ -83,10 +86,8 @@
         printers = {
           comment = "All Printers";
           path = "/var/spool/samba";
-          public = "yes";
           browseable = "yes";
-          # to allow user 'guest account' to print.
-          "guest ok" = "yes";
+          "guest ok" = "no";
           writable = "no";
           printable = "yes";
           "create mode" = 0700;
