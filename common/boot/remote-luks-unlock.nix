@@ -8,6 +8,14 @@ let
     exec /bin/systemd-tty-ask-password-agent --watch
   '';
 
+  torRc = pkgs.writeText "tor.rc" ''
+    DataDirectory /etc/tor
+    SOCKSPort 127.0.0.1:9050 IsolateDestAddr
+    SOCKSPort 127.0.0.1:9063
+    HiddenServiceDir /etc/tor/onion/bootup
+    HiddenServicePort 22 127.0.0.1:22
+  '';
+
   # ZFS pools that hold a filesystem needed to reach stage 2.
   zfsRootPools = lib.unique (map (fs: lib.head (lib.splitString "/" fs.device))
     (lib.filter (fs: fs.fsType == "zfs" && utils.fsNeededForBoot fs) (lib.attrValues config.fileSystems)));
@@ -75,8 +83,11 @@ in
 
     # The root shell path referenced from /etc/passwd must itself be present in
     # the initrd store closure or sshd rejects the account before auth succeeds.
+    # Likewise a unit script enters the initrd alone, without the store paths
+    # it names, so tor's config has to be listed for tor to find it.
     boot.initrd.systemd.storePaths = [ askPasswordShell ] ++ lib.optionals cfg.enableTorUnlock [
       "${pkgs.tor}/bin/tor"
+      torRc
     ];
 
     # Tor hidden service for remote unlock over onion
@@ -96,15 +107,6 @@ in
       }))
       {
         tor-unlock = lib.mkIf cfg.enableTorUnlock (
-          let
-            torRc = pkgs.writeText "tor.rc" ''
-              DataDirectory /etc/tor
-              SOCKSPort 127.0.0.1:9050 IsolateDestAddr
-              SOCKSPort 127.0.0.1:9063
-              HiddenServiceDir /etc/tor/onion/bootup
-              HiddenServicePort 22 127.0.0.1:22
-            '';
-          in
           {
             description = "Tor Hidden Service for Boot Unlock";
             wantedBy = [ "initrd.target" ];
