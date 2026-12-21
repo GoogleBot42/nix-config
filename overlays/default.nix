@@ -111,7 +111,7 @@ final: prev:
   # so the suite checks a generated key against ssh-keygen instead of
   # skipping that test.
   keepassxc = prev.keepassxc.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./keepassxc-mldsa44-ed25519-agent-keys.patch ];
+    patches = (old.patches or [ ]) ++ [ ../patches/keepassxc-mldsa44-ed25519-agent-keys.patch ];
     nativeCheckInputs = (old.nativeCheckInputs or [ ]) ++ [ final.openssh ];
   });
 
