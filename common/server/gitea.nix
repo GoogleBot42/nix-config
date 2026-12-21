@@ -104,6 +104,7 @@ in
       forceSSL = true;
       locations."/" = {
         proxyPass = "http://127.0.0.1:${toString cfg.settings.server.HTTP_PORT}";
+        proxyWebsockets = true;
         # Always set, so a client-supplied header never reaches Gitea; an
         # empty value drops the header.
         extraConfig = lib.mkIf (cfg.tailscaleTagUsers != { }) ''
