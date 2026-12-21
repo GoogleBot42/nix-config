@@ -29,6 +29,9 @@ in
 
   config = lib.mkIf cfg.enable {
     environment.systemPackages = with pkgs; [
+      # Quick Unlock asks polkit for org.keepassxc.KeePassXC.unlockDatabase, and
+      # polkit only registers actions shipped by the system path
+      keepassxc
       # https://github.com/NixOS/nixpkgs/pull/328086#issuecomment-2235384618
       # gparted runs as root via pkexec, which strips the user's environment and
       # GTK config, so the wrapper has to carry the Plasma GTK theme itself
@@ -53,7 +56,6 @@ in
     # Applications
     users.users.googlebot.packages = with pkgs; [
       chromium
-      keepassxc
       git-credential-keepassxc
       agenix-keepassxc
       mumble
