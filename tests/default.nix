@@ -10,13 +10,28 @@ let
     (system: _: nixpkgs.lib.hasSuffix "-linux" system)
     inputs.deploy-rs.lib;
 
+  bootTestSystem = "x86_64-linux";
+
   unitChecksFor = system:
     let
       pkgs = nixpkgs.legacyPackages.${system};
     in
     {
       pia-vpn-port-refresh = import ./pia-vpn-port-refresh-check.nix { inherit pkgs; };
-
+    }
+    # Boot every machine in a QEMU guest. All of them are registered for the
+    # CI runner's system; a machine of another architecture is emulated.
+    // nixpkgs.lib.optionalAttrs (system == bootTestSystem)
+      (nixpkgs.lib.mapAttrs'
+        (hostname: nixosConfiguration: nixpkgs.lib.nameValuePair "boot-${hostname}"
+          (import ./boot.nix {
+            inherit hostname nixosConfiguration;
+            inherit (self) lib;
+            hostPkgs = pkgs;
+            nixosLib = import (nixosConfiguration.pkgs.path + "/nixos/lib") { inherit (self) lib; };
+          }))
+        self.nixosConfigurations)
+    // {
       # Sandboxed-workspace guest systems are only referenced through their
       # image tarballs, so their store paths never appear in any host closure.
       # Root them here so CI builds them explicitly and pushes their closures
@@ -25,7 +40,7 @@ let
         (nixpkgs.lib.concatLists (nixpkgs.lib.mapAttrsToList
           (host: cfg: nixpkgs.lib.optional
             (cfg.pkgs.stdenv.hostPlatform.system == system
-              && cfg.config.system.build ? sandboxedWorkspaceGuests)
+            && cfg.config.system.build ? sandboxedWorkspaceGuests)
             { name = host; path = cfg.config.system.build.sandboxedWorkspaceGuests; })
           self.nixosConfigurations));
     };

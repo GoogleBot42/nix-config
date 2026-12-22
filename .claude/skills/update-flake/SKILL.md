@@ -63,7 +63,21 @@ that looks environmental rather than a real breakage (aarch64 machines,
 i686 leaf derivations), see [references/build-gotchas.md](references/build-gotchas.md)
 before assuming the update itself is at fault.
 
-### 4. Run CI's Checks on the CI Builder
+### 4. Boot Every Machine
+
+A build that succeeds says nothing about whether the result boots. Run the
+boot checks (`tests/boot.nix`), which start each machine's configuration in a
+QEMU guest on its own kernel and fail unless it reaches `multi-user.target`:
+
+```bash
+nix build --no-link -L --keep-going .#checks.x86_64-linux.boot-<hostname>
+```
+
+All six take about seven minutes together. A failure here is a machine that
+would not come back from its next reboot: fix it before the update goes
+anywhere, and never work around it by loosening the check.
+
+### 5. Run CI's Checks on the CI Builder
 
 Local builds are not enough: CI (`.gitea/scripts/build-and-cache.sh`) also
 runs `nix flake check --all-systems` and builds the `workspace-guests` check,
@@ -90,6 +104,6 @@ store keeps what passed.
 `nix build --store ssh-ng://s0` is not a substitute: its connection drops
 during long evaluations with `failed to start SSH connection`.
 
-### 5. Summary
+### 6. Summary
 
 Report: inputs updated, fixes applied, nextcloud changes, and anything needing user attention.

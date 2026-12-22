@@ -82,6 +82,14 @@ IP allocation convention: VMs `.10-.49`, containers `.50-.89`, incus `.90-.129` 
 
 `flake.nix` applies patches from `/patches/` to nixpkgs before building (workaround for nix#3920).
 
+### Boot Checks
+
+`tests/boot.nix` boots every machine's real configuration in a QEMU guest on its own kernel (leela under emulation) and fails unless it reaches `multi-user.target` with sshd listening. The checks are `checks.x86_64-linux.boot-<hostname>`, so `nix flake check` runs them on every push and before the auto-update workflow pushes a new `flake.lock`. A guest has no bootloader, disk unlock, real filesystems, hardware or secrets (agenix secrets decrypt to a placeholder), so failed units are expected and ignored; only a boot that does not finish fails the check. When a machine needs a setting a guest cannot run with, override it in the `guest` module there, never by weakening the assertion.
+
+```bash
+nix build --no-link -L .#checks.x86_64-linux.boot-<hostname>
+```
+
 ### Service Dashboard & Monitoring
 
 When adding or removing a web-facing service, update both:
