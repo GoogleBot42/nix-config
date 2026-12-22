@@ -24,6 +24,7 @@ let
       (key: "${lib.escapeShellArg user} ${lib.escapeShellArg key}")
       cfg.initialUsers.${user})
     (lib.attrNames cfg.initialUsers);
+  wildcardHosts = [ "" "0.0.0.0" "::" "[::]" ];
   initUserUnit = lib.optional (cfg.initialUsers != { }) "pgs-init-users.service";
 in
 {
@@ -153,14 +154,18 @@ in
         mkdir -p ${cfg.dataDir}/ssh_data ${cfg.dataDir}/storage ${cfg.dataDir}/pkg/apps
         ln -sfn ${cfg.package}/share/pgs/pkg/apps/pgs ${cfg.dataDir}/pkg/apps/pgs
         chown -R ${cfg.user}:${cfg.group} ${cfg.dataDir}
+      '' + lib.optionalString (!lib.elem cfg.sshHost wildcardHosts) ''
+        # sshHost may be an address that appears after network-online.target,
+        # such as the Tailscale one, and pgs exits when it cannot bind it.
+        # A failed start alerts even when systemd restarts the unit, so wait
+        # here; TimeoutStartSec bounds the wait.
+        until [ -n "$(${lib.getExe' pkgs.iproute2 "ip"} -o addr show to ${lib.escapeShellArg cfg.sshHost})" ]; do
+          sleep 0.2
+        done
       '';
       serviceConfig = {
         ExecStart = "${lib.getExe cfg.package}";
         Restart = "on-failure";
-        # sshHost may be an address that appears after network-online.target,
-        # such as the Tailscale one, and pgs exits when it cannot bind it.
-        # The delay keeps the retries under systemd's start limit.
-        RestartSec = "5s";
         User = cfg.user;
         Group = cfg.group;
         WorkingDirectory = cfg.dataDir;
