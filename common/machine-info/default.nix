@@ -30,7 +30,7 @@ let
       hostKey = lib.mkOption {
         type = lib.types.str;
         description = ''
-          The system ssh host key of this machine. Used for automatically trusting hosts for ssh connections.
+          The ssh-mldsa44-ed25519 host key of this machine. Pinned in known_hosts on every machine.
         '';
       };
       ageKey = lib.mkOption {
@@ -48,7 +48,7 @@ let
             hostKey = lib.mkOption {
               type = lib.types.str;
               description = ''
-                The system ssh host key of this machine used for luks boot unlocking only.
+                The ssh-mldsa44-ed25519 host key of the initrd ssh server (/secret/ssh_host_mldsa44_ed25519_key), used for luks boot unlocking only.
               '';
             };
 

@@ -31,8 +31,8 @@ in
     sshHostKeys = lib.mkOption {
       type = lib.types.listOf (lib.types.either lib.types.str lib.types.path);
       default = [
-        "/secret/ssh_host_rsa_key"
         "/secret/ssh_host_ed25519_key"
+        "/secret/ssh_host_mldsa44_ed25519_key"
       ];
     };
     sshAuthorizedKeys = lib.mkOption {

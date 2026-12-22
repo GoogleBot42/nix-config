@@ -41,7 +41,7 @@ lib.mkMerge [
         system = config.machines.hosts.${builderHostname}.arch;
         protocol = "ssh-ng";
         sshUser = builderUserName;
-        sshKey = "/etc/ssh/ssh_host_ed25519_key";
+        sshKey = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
         maxJobs = 3;
         speedFactor = 10;
         supportedFeatures = [ "nixos-test" "benchmark" "big-parallel" "kvm" ];

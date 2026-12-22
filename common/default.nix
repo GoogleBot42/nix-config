@@ -42,6 +42,12 @@
 
   services.openssh = {
     enable = true;
+    # No RSA host key. The ed25519 key stays for clients that cannot verify
+    # ML-DSA; known_hosts pins only the ML-DSA key.
+    hostKeys = [
+      { type = "ed25519"; path = "/etc/ssh/ssh_host_ed25519_key"; }
+      { type = "mldsa44-ed25519"; path = "/etc/ssh/ssh_host_mldsa44_ed25519_key"; }
+    ];
     settings = {
       PasswordAuthentication = false;
     };
