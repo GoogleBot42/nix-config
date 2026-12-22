@@ -147,6 +147,9 @@ in
     };
 
     systemd.services."gitea-runner-${podmanRunnerInstance}" = {
+      # The runner itself, not the job container, clones the actions a
+      # workflow names with `uses:`, and it runs git to do so.
+      path = [ pkgs.git ];
       requires = [
         "gitea-runner-load-podman-image.service"
         "podman.socket"
@@ -183,6 +186,7 @@ in
     };
 
     systemd.services."gitea-runner-${ubuntuRunnerInstance}" = {
+      path = [ pkgs.git ];
       requires = [ "podman.socket" ];
       after = [ "podman.socket" ];
     };
