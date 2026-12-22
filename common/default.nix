@@ -53,16 +53,16 @@
     ];
     settings = {
       PasswordAuthentication = false;
-      # Set through extraConfig below: the initrd unlock sshd copies this
-      # setting, and it keeps its own list (remote-luks-unlock.nix).
-      KexAlgorithms = null;
+      # Post-quantum hybrid key exchange only, so a session cannot be recorded
+      # now and decrypted once the classical exchange is broken. A client
+      # without one of these is refused. The initrd unlock sshd copies this
+      # list.
+      KexAlgorithms = [
+        "mlkem768x25519-sha256"
+        "sntrup761x25519-sha512"
+        "sntrup761x25519-sha512@openssh.com"
+      ];
     };
-    # Post-quantum hybrid key exchange only, so a session cannot be recorded
-    # now and decrypted once the classical exchange is broken. A client
-    # without one of these is refused.
-    extraConfig = ''
-      KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com
-    '';
   };
   programs.mosh.enable = true;
 
