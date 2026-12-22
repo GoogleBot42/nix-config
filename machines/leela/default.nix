@@ -10,7 +10,6 @@
     ./fan.nix
   ];
 
-  services.openssh.openFirewall = false;
   services.resolved.enable = false;
   services.timesyncd.enable = true;
   services.lldpd.enable = true;

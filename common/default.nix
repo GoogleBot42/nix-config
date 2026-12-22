@@ -42,6 +42,9 @@
 
   services.openssh = {
     enable = true;
+    # Port 22 is reachable over the tailnet only, through the trusted
+    # tailscale0 interface. The initrd unlock sshd has no firewall.
+    openFirewall = false;
     # No RSA host key. The ed25519 key stays for clients that cannot verify
     # ML-DSA; known_hosts pins only the ML-DSA key.
     hostKeys = [
@@ -50,7 +53,16 @@
     ];
     settings = {
       PasswordAuthentication = false;
+      # Set through extraConfig below: the initrd unlock sshd copies this
+      # setting, and it keeps its own list (remote-luks-unlock.nix).
+      KexAlgorithms = null;
     };
+    # Post-quantum hybrid key exchange only, so a session cannot be recorded
+    # now and decrypted once the classical exchange is broken. A client
+    # without one of these is refused.
+    extraConfig = ''
+      KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com
+    '';
   };
   programs.mosh.enable = true;
 

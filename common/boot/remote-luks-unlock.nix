@@ -75,6 +75,11 @@ in
       port = 22;
       hostKeys = cfg.sshHostKeys;
       authorizedKeys = cfg.sshAuthorizedKeys;
+      # The unlock sshd is reached from outside the tailnet, by whatever
+      # client is at hand, so it also accepts classical key exchange.
+      extraConfig = ''
+        KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group-exchange-sha256
+      '';
     };
 
     # Use a wrapper shell so sshd gets a real executable path while still

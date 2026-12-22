@@ -798,13 +798,16 @@ in
         # trustedInterfaces handling) is disabled here, so accept it explicitly.
         iifname "tailscale0" accept
 
-        # LAN VLANs may talk to the router for DHCP, SSH/admin, and local diagnostics.
+        # LAN VLANs may talk to the router for DHCP, DNS and local diagnostics.
         # Reject DNS queries from IoT and management to this router: those
         # devices are untrusted and must not exfiltrate via DNS.
         iifname ${nftStringSet [ iotIf managementIf ]} udp dport 53 reject
         iifname ${nftStringSet [ iotIf managementIf ]} tcp dport 53 reject
         # node_exporter is for the tailnet scraper and the trusted LAN only.
         iifname ${nftStringSet [ iotIf managementIf ]} tcp dport 9100 reject
+        # SSH to the router is reachable over the tailnet only. Without the
+        # tailnet the recovery path is the serial console.
+        iifname @lan_ifaces tcp dport 22 reject
         # The PIA bootstrap proxy answers on the bridge address, which is a local
         # address like any other: only the VPN container may use it (below).
         iifname @lan_ifaces tcp dport ${toString vpnProxyPort} reject
