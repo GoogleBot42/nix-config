@@ -52,6 +52,15 @@ in
       };
     };
 
+    # systemd-coredumpd must not be wanted by sysinit.target while every
+    # service carries the OnFailure= below. Its ExecCondition fails on kernels
+    # without PIDFD_INFO_COREDUMP (6.12, 6.18), which fails
+    # systemd-coredump-register; that starts ntfy-failure@, whose default
+    # dependency on sysinit.target starts systemd-coredumpd again. The loop
+    # runs fast enough that boot never reaches multi-user.target. Core dumps
+    # are still handled through systemd-coredump.socket and core_pattern.
+    systemd.services.systemd-coredumpd.wantedBy = lib.mkForce [ ];
+
     # Apply OnFailure to all services via a systemd drop-in
     systemd.packages = [
       (pkgs.runCommand "ntfy-on-failure-dropin" { } ''
