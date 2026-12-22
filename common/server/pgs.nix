@@ -157,6 +157,10 @@ in
       serviceConfig = {
         ExecStart = "${lib.getExe cfg.package}";
         Restart = "on-failure";
+        # sshHost may be an address that appears after network-online.target,
+        # such as the Tailscale one, and pgs exits when it cannot bind it.
+        # The delay keeps the retries under systemd's start limit.
+        RestartSec = "5s";
         User = cfg.user;
         Group = cfg.group;
         WorkingDirectory = cfg.dataDir;
