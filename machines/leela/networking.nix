@@ -798,20 +798,18 @@ in
         # trustedInterfaces handling) is disabled here, so accept it explicitly.
         iifname "tailscale0" accept
 
-        # LAN VLANs may talk to the router for DHCP, DNS and local diagnostics.
-        # Reject DNS queries from IoT and management to this router: those
-        # devices are untrusted and must not exfiltrate via DNS.
-        iifname ${nftStringSet [ iotIf managementIf ]} udp dport 53 reject
-        iifname ${nftStringSet [ iotIf managementIf ]} tcp dport 53 reject
-        # node_exporter is for the tailnet scraper and the trusted LAN only.
-        iifname ${nftStringSet [ iotIf managementIf ]} tcp dport 9100 reject
-        # SSH to the router is reachable over the tailnet only. Without the
-        # tailnet the recovery path is the serial console.
-        iifname @lan_ifaces tcp dport 22 reject
-        # The PIA bootstrap proxy answers on the bridge address, which is a local
-        # address like any other: only the VPN container may use it (below).
-        iifname @lan_ifaces tcp dport ${toString vpnProxyPort} reject
-        iifname @lan_ifaces accept
+        # The LAN VLANs get DHCP and ICMP from the router, and nothing else
+        # unless it is listed here: a new listener on the router is not
+        # reachable from a LAN by default. SSH and node_exporter are
+        # tailnet-only. The rest is rejected, not dropped, so clients fail fast.
+        iifname @lan_ifaces udp dport 67 accept
+        iifname @lan_ifaces meta l4proto { icmp, ipv6-icmp } accept
+        # DNS is for main and admin. IoT and management devices are untrusted
+        # and must not exfiltrate via DNS.
+        iifname ${nftStringSet [ mainIf adminIf ]} meta l4proto { tcp, udp } th dport 53 accept
+        # Lets tailnet peers on the LAN reach the router directly, without a relay.
+        iifname ${nftStringSet [ mainIf adminIf ]} udp dport ${toString config.services.tailscale.port} accept
+        iifname @lan_ifaces reject
 
         # The isolated VLANs get an address, a resolver and ping from the
         # router, nothing else: no SSH, no metrics, no proxy.

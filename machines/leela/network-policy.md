@@ -42,16 +42,17 @@ Allowed to the router:
   LAN `192.168.0.0/21` arriving on WAN, because that is the only path to the
   router while it sits behind the old gateway. An assertion keeps this rule
   out of the live build.
-- Traffic arriving from the local LAN interfaces (`br-main`, `vlan-iot`,
-  `vlan-management` and `vlan-admin`) after the explicit DNS rejects below.
-  This permits DHCP, SSH/admin access, and local diagnostics from those
-  networks.
+- From the local LAN interfaces (`br-main`, `vlan-iot`, `vlan-management`
+  and `vlan-admin`): DHCP and ICMP. From `br-main` and `vlan-admin` also DNS
+  and Tailscale's UDP port, so tailnet peers on the LAN reach the router
+  without a relay. This is an allowlist: a new listener on the router is not
+  reachable from a LAN until it is added to the `input` chain.
 - From `vlan-cell`: DHCP, DNS, ICMP, and GRE from the modem's fixed address.
   The modem is a vendor appliance and gets nothing else (no SSH, no metrics).
 - From the isolated VLANs (`vlan-guest`, `vlan-work`): DHCP, DNS and ICMP
   echo only. Their clients are strangers or someone else's property; the
   router offers them no SSH, no metrics and no proxy. They are not in
-  `lan_ifaces`, so the general LAN accept never applies to them.
+  `lan_ifaces`, so the LAN rules never apply to them.
 - From `gre-cell`: ICMP echo and the error types PMTU needs. The router is a
   NAT client inside the tunnel, so nothing initiates towards it.
 - From `br-vpn`: TCP 8888 (tinyproxy) from the VPN container's address only,
@@ -69,15 +70,18 @@ Blocked to the router:
 - Invalid connection-tracking state.
 - New WAN connections to router services. There is no WAN SSH, DNS, web, or
   other service exposure.
-- DNS queries from IoT and management VLANs to the router (`tcp/53` and
-  `udp/53` are rejected before the general LAN accept rule). These devices are
-  untrusted; they are also not offered a resolver via DHCP, and the reject
-  ensures they cannot use the router for DNS-based exfiltration even if they
-  try anyway.
-- The PIA bootstrap proxy (`tcp/8888` on the bridge address) from every LAN
-  VLAN, rejected before the general LAN accept rule. The bridge address is a
-  router-local address like any other, and the proxy exists for the VPN
-  container alone; tinyproxy's own allow list is the second line.
+- Everything from the LAN VLANs that is not on the allowlist above, rejected
+  so clients fail fast. In particular:
+  - SSH and node_exporter, which are reachable over the tailnet only. Without
+    the tailnet the way into the router is the serial console.
+  - DNS queries from IoT and management VLANs. These devices are untrusted;
+    they are also not offered a resolver via DHCP, and the reject ensures
+    they cannot use the router for DNS-based exfiltration even if they try
+    anyway.
+  - The PIA bootstrap proxy (`tcp/8888` on the bridge address). The bridge
+    address is a router-local address like any other, and the proxy exists
+    for the VPN container alone; tinyproxy's own allow list is the second
+    line.
 
 ## Forwarding
 
@@ -176,7 +180,7 @@ and reach nothing else. The leak protection is the topology of the
   otherwise, so the VLAN cannot reach the bridge (the host's proxy, any
   service container) either.
 - The container itself answers the VLAN for DHCP, DNS and ping only. It runs
-  no sshd and no mosh (it is administered with `nixos-container root-login`),
+  no sshd (it is administered with `nixos-container root-login`),
   so a VLAN client finds no service to attack on its gateway.
 - The tunnel's encrypted UDP leaves from the router's own namespace (the
   WireGuard interface is created on the host and moved into the container)
