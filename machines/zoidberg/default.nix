@@ -277,6 +277,13 @@
   networking.firewall.allowedUDPPorts = [ 4321 27900 ];
   networking.firewall.allowedTCPPorts = [ 6667 28910 29900 29920 ];
 
+  # The graphics card driving the TV must not power itself down. It does when
+  # the TV looks unplugged for a moment (input switch, TV off), and a card
+  # that is powered down never sees the TV come back: no picture until reboot.
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x1002", ATTR{device}=="0x744c", ATTR{power/control}="on"
+  '';
+
   services.ollama = {
     enable = true;
     package = pkgs.ollama-vulkan;
