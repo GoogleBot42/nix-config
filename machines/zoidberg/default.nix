@@ -3,6 +3,7 @@
 {
   imports = [
     ./hardware-configuration.nix
+    ./pico-cec.nix
   ];
 
   steamvr.amdgpuHighPriority = true;
