@@ -4,6 +4,7 @@
   imports = [
     ./hardware-configuration.nix
     ./pico-cec.nix
+    ./tv-volume
   ];
 
   steamvr.amdgpuHighPriority = true;

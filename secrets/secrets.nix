@@ -85,4 +85,7 @@ lib.mapAttrs (_: secret: secret // { publicKeys = lib.unique secret.publicKeys; 
   # Login password hashes
   "googlebot-hashed-pw.age".publicKeys = everyone;
   "cris-hashed-pw.age".publicKeys = media-center;
+
+  # Pairing key for the LG TV's control API (tv-volume on zoidberg)
+  "lg-tv-client-key.age".publicKeys = media-center;
 }
