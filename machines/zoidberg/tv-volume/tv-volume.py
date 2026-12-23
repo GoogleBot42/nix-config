@@ -9,13 +9,11 @@ control, so the desktop's volume slider is the TV's volume.
 
 The TV is the authority: its level is adopted whenever the connection comes
 up. A session's audio manager writes its saved level into the control when it
-starts, which may be any level at all, so two things keep the control from
-making the TV loud by itself: for a while after this program or a login
-session starts, changes to the control are put back instead of sent on, and at
-any time a single change may only raise the level by MAX_STEP_UP.
+starts, which may be any level at all, so for a while after this program or a
+login session starts, changes to the control are put back instead of sent on.
 
 Usage:
-    tv-volume run HOST CARD CONTROL KEY_FILE MAX_STEP_UP
+    tv-volume run HOST CARD CONTROL KEY_FILE
     tv-volume pair HOST        (accept the prompt on the TV; prints the key)
 """
 
@@ -151,12 +149,11 @@ class Guard:
 
 
 class Bridge:
-    def __init__(self, tv, control, guard, max_step_up):
+    def __init__(self, tv, control, guard):
         self.tv = tv
         self.control = control
         self.tv_state = None
         self.guard = guard
-        self.max_step_up = max_step_up
         self.hold_until = 0.0
         self.changed = asyncio.Event()
 
@@ -167,10 +164,6 @@ class Bridge:
             return
         if self.guard.active():
             log(f"startup: control went to {state}, putting the TV's {self.tv_state} back")
-            self.control.write(*self.tv_state)
-            return
-        if state[0] - self.tv_state[0] > self.max_step_up:
-            log(f"control jumped from {self.tv_state[0]} to {state[0]}, more than {self.max_step_up} up at once: putting it back")
             self.control.write(*self.tv_state)
             return
         self.hold_until = time.monotonic() + LOCAL_HOLD
@@ -224,7 +217,7 @@ class Bridge:
             loop.remove_reader(self.control.fileno())
 
 
-async def run(host, card, name, key_file, max_step_up):
+async def run(host, card, name, key_file):
     key = pathlib.Path(key_file).read_text().strip()
     control = Control(card, name)
     guard = Guard()
@@ -235,7 +228,7 @@ async def run(host, card, name, key_file, max_step_up):
             await tv.connect(key)
             log("connected to the TV")
             connected = True
-            bridge = Bridge(tv, control, guard, max_step_up)
+            bridge = Bridge(tv, control, guard)
             await bridge.run()
         except* (OSError, TimeoutError, websockets.WebSocketException) as errors:
             # a TV that is off or asleep is the normal case: say so once
@@ -256,8 +249,8 @@ async def pair(host):
 
 def main():
     match sys.argv[1:]:
-        case ["run", host, card, name, key_file, max_step_up]:
-            asyncio.run(run(host, card, name, key_file, int(max_step_up)))
+        case ["run", host, card, name, key_file]:
+            asyncio.run(run(host, card, name, key_file))
         case ["pair", host]:
             asyncio.run(pair(host))
         case _:
