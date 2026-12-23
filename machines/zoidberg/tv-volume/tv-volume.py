@@ -8,11 +8,14 @@ sent to the TV, and a change on the TV (its own remote) is written back to the
 control, so the desktop's volume slider is the TV's volume.
 
 The TV is the authority: its level is adopted whenever the connection comes
-up, and for a while after start, when the session's audio manager writes its
-saved level into the control unasked.
+up. A session's audio manager writes its saved level into the control when it
+starts, which may be any level at all, so two things keep the control from
+making the TV loud by itself: for a while after this program or a login
+session starts, changes to the control are put back instead of sent on, and at
+any time a single change may only raise the level by MAX_STEP_UP.
 
 Usage:
-    tv-volume run HOST CARD CONTROL KEY_FILE
+    tv-volume run HOST CARD CONTROL KEY_FILE MAX_STEP_UP
     tv-volume pair HOST        (accept the prompt on the TV; prints the key)
 """
 
@@ -27,9 +30,11 @@ import websockets
 
 REGISTRATION = pathlib.Path("@registration@")
 
-# After start, changes to the control are not a person's: put the TV's level
-# back instead of sending them on.
+# After this program or a login session starts, changes to the control are not
+# a person's: put the TV's level back instead of sending them on.
 STARTUP_GUARD = 45.0
+# logind keeps one file per login session here; a desktop login has a seat.
+SESSIONS = pathlib.Path("/run/systemd/sessions")
 # After a local change the TV reports the intermediate levels it passes
 # through; those must not be written back while the slider is still moving.
 LOCAL_HOLD = 1.5
@@ -117,12 +122,41 @@ class Control:
             self.mixer.setmute(1 if muted else 0)
 
 
+class Guard:
+    """The periods in which a change to the control is not a person's."""
+
+    def __init__(self):
+        self.until = time.monotonic() + STARTUP_GUARD
+        self.sessions = self.current_sessions()
+
+    @staticmethod
+    def current_sessions():
+        """Sessions on a seat: desktop logins, not SSH or service sessions."""
+        sessions = set()
+        try:
+            for entry in SESSIONS.iterdir():
+                if entry.name.isdigit() and "\nSEAT=" in entry.read_text():
+                    sessions.add(entry.name)
+        except OSError:
+            pass
+        return sessions
+
+    def active(self):
+        sessions = self.current_sessions()
+        if sessions - self.sessions:
+            log("a login session started: the TV's level wins for a while")
+            self.until = time.monotonic() + STARTUP_GUARD
+        self.sessions = sessions
+        return time.monotonic() < self.until
+
+
 class Bridge:
-    def __init__(self, tv, control, guard_until):
+    def __init__(self, tv, control, guard, max_step_up):
         self.tv = tv
         self.control = control
         self.tv_state = None
-        self.guard_until = guard_until
+        self.guard = guard
+        self.max_step_up = max_step_up
         self.hold_until = 0.0
         self.changed = asyncio.Event()
 
@@ -131,12 +165,15 @@ class Bridge:
         state = self.control.read()
         if self.tv_state is None or state == self.tv_state:
             return
-        now = time.monotonic()
-        if now < self.guard_until:
+        if self.guard.active():
             log(f"startup: control went to {state}, putting the TV's {self.tv_state} back")
             self.control.write(*self.tv_state)
             return
-        self.hold_until = now + LOCAL_HOLD
+        if state[0] - self.tv_state[0] > self.max_step_up:
+            log(f"control jumped from {self.tv_state[0]} to {state[0]}, more than {self.max_step_up} up at once: putting it back")
+            self.control.write(*self.tv_state)
+            return
+        self.hold_until = time.monotonic() + LOCAL_HOLD
         self.changed.set()
 
     async def push(self):
@@ -159,6 +196,8 @@ class Bridge:
         """Once the slider has rested, whatever the TV says is the level."""
         while True:
             await asyncio.sleep(0.5)
+            # also notices a new login session before its audio manager writes
+            self.guard.active()
             if self.tv_state and time.monotonic() >= self.hold_until and not self.changed.is_set():
                 if self.control.read() != self.tv_state:
                     log(f"TV -> control: {self.tv_state}")
@@ -185,10 +224,10 @@ class Bridge:
             loop.remove_reader(self.control.fileno())
 
 
-async def run(host, card, name, key_file):
+async def run(host, card, name, key_file, max_step_up):
     key = pathlib.Path(key_file).read_text().strip()
     control = Control(card, name)
-    guard_until = time.monotonic() + STARTUP_GUARD
+    guard = Guard()
     connected = False
     while True:
         tv = Tv(host)
@@ -196,7 +235,7 @@ async def run(host, card, name, key_file):
             await tv.connect(key)
             log("connected to the TV")
             connected = True
-            bridge = Bridge(tv, control, guard_until)
+            bridge = Bridge(tv, control, guard, max_step_up)
             await bridge.run()
         except* (OSError, TimeoutError, websockets.WebSocketException) as errors:
             # a TV that is off or asleep is the normal case: say so once
@@ -217,8 +256,8 @@ async def pair(host):
 
 def main():
     match sys.argv[1:]:
-        case ["run", host, card, name, key_file]:
-            asyncio.run(run(host, card, name, key_file))
+        case ["run", host, card, name, key_file, max_step_up]:
+            asyncio.run(run(host, card, name, key_file, int(max_step_up)))
         case ["pair", host]:
             asyncio.run(pair(host))
         case _:

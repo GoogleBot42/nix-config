@@ -17,6 +17,11 @@ let
   card = "HDMI";
   control = "Master";
 
+  # The most a single change from this machine may raise the TV's level. A
+  # program that sets the volume to 100 % in one go is refused; dragging the
+  # slider or stepping with the volume keys stays well under it.
+  maxStepUp = 15;
+
   daemon = pkgs.writers.writePython3Bin "tv-volume"
     {
       libraries = with pkgs.python3Packages; [ pyalsaaudio websockets ];
@@ -101,7 +106,7 @@ in
     requires = [ "tv-volume-control.service" ];
     after = [ "tv-volume-control.service" "network.target" ];
     serviceConfig = {
-      ExecStart = "${daemon}/bin/tv-volume run ${tv} ${card} ${control} %d/client-key";
+      ExecStart = "${daemon}/bin/tv-volume run ${tv} ${card} ${control} %d/client-key ${toString maxStepUp}";
       LoadCredential = "client-key:${config.age.secrets.lg-tv-client-key.path}";
       DynamicUser = true;
       SupplementaryGroups = [ "audio" ];
