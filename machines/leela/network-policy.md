@@ -107,6 +107,10 @@ Allowed forwarding:
   (speed test), UDP 3478 (STUN), to `192.168.1.2` on the main LAN and to the
   management VLAN (s0 holds a dynamic lease there).
 - `br-main` to `vlan-cell`, so the trusted LAN can reach the modem.
+- zoidberg (`192.168.0.121`) to the LG TV (`192.168.8.192`) on TCP
+  3001, the TV's control API, so the box plugged into the TV can set and
+  follow its volume. Both addresses are pinned leases. This is the only
+  main-to-IoT path; the TV cannot initiate anything.
 - WAN ICMPv6 echo and control/error forwarding needed for PMTU/NDP behavior
   (rate limited), matching OpenWrt's `Allow-ICMPv6-Forward`.
 
@@ -130,6 +134,8 @@ Blocked forwarding:
 - New IoT-to-WAN and management-to-WAN traffic.
 - IoT-to-main, IoT-to-management, management-to-main, and management-to-IoT
   traffic unless a future explicit rule is added.
+- Main-to-IoT traffic other than the one TV control rule above. IoT holds
+  cameras, so the isolation is meant in both directions.
 - Traffic between an isolated VLAN (`vlan-guest`, `vlan-work`) and any other
   VLAN, in either direction; the admin VLAN does not reach them either,
   there is nothing there to administer. Whether clients on the same isolated

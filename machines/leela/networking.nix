@@ -214,6 +214,16 @@ let
   # option 43 and the `unifi` DNS name on the cell VLAN because the controller
   # sits on another VLAN and cannot be found by L2 discovery from there.
   unifiController = "192.168.1.2";
+
+  # The LG TV sits on the IoT VLAN so it never reaches the Internet.
+  # zoidberg, the box plugged into it, sets and follows its volume over the
+  # TV's control API (webOS SSAP, TLS WebSocket). This is the only path from
+  # the main LAN into IoT: one client, one device, one port.
+  tvControl = {
+    client = "192.168.0.121";
+    tv = "192.168.8.192";
+    port = 3001;
+  };
   ipToHex = ip: lib.concatMapStringsSep ":"
     (octet: lib.fixedWidthString 2 "0" (lib.toLower (lib.toHexString (lib.toInt octet))))
     (lib.splitString "." ip);
@@ -285,6 +295,9 @@ let
     { macs = [ "C0:EE:40:A3:8C:32" ]; hostname = "eight-pod"; addresses = [ "192.168.0.109" "192.168.9.14" ]; }
     { macs = [ "D4:43:0E:24:22:57" ]; hostname = "dog-cam"; addresses = [ "192.168.10.31" ]; }
     { macs = [ "90:82:C3:6E:F1:30" ]; hostname = "frame"; addresses = [ "192.168.0.125" ]; }
+    # The TV box and the TV it drives: the forward chain names both addresses.
+    { macs = [ "74:56:3C:48:8C:BC" ]; hostname = "zoidberg"; addresses = [ tvControl.client ]; }
+    { macs = [ "18:58:80:5D:6D:2E" ]; hostname = "lg-tv"; addresses = [ tvControl.tv ]; }
     # NanoKVMs
     { macs = [ "48:DA:35:6D:6D:73" ]; hostname = "kvm-6d73"; addresses = [ "192.168.0.224" ]; }
     { macs = [ "48:DA:35:6D:A9:15" ]; hostname = "kvm-a915"; addresses = [ "192.168.0.221" ]; }
@@ -897,6 +910,9 @@ in
         iifname "${cellIf}" ip saddr ${cell.modem} oifname "${managementIf}" udp dport 3478 accept
         # The trusted LAN may reach the modem (SSH, its screen's web pages).
         iifname "${mainIf}" oifname "${cellIf}" accept
+        # zoidberg may open the TV's control port; nothing else on the main
+        # LAN reaches IoT, and nothing on IoT reaches zoidberg.
+        iifname "${mainIf}" ip saddr ${tvControl.client} oifname "${iotIf}" ip daddr ${tvControl.tv} tcp dport ${toString tvControl.port} accept
 
         # Permit forwarded ICMPv6 control/error and echo traffic required for
         # correct PMTU and NDP behavior (OpenWrt Allow-ICMPv6-Forward).
