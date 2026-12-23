@@ -81,6 +81,10 @@ in
     # Pico-CEC: may wake the machine, and its serial console gets a stable name
     ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="${usbVendor}", ATTR{idProduct}=="${usbProduct}", ATTR{power/wakeup}="enabled"
     SUBSYSTEM=="tty", ATTRS{idVendor}=="${usbVendor}", ATTRS{idProduct}=="${usbProduct}", SYMLINK+="pico-cec"
+    # ModemManager probes any serial port for a modem: it would type AT
+    # commands into the console and leave the port's line settings changed
+    SUBSYSTEM=="usb", ATTR{idVendor}=="${usbVendor}", ATTR{idProduct}=="${usbProduct}", ENV{ID_MM_DEVICE_IGNORE}="1"
+    SUBSYSTEM=="tty", ATTRS{idVendor}=="${usbVendor}", ATTRS{idProduct}=="${usbProduct}", ENV{ID_MM_PORT_IGNORE}="1"
   '';
 
   # The Pico announces the TV turning off as a sleep key press.
