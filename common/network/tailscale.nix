@@ -6,13 +6,9 @@ let
   cfg = config.services.tailscale;
 in
 {
-  options.services.tailscale.exitNode = mkEnableOption "Enable exit node support";
+  imports = [ ./tailnet-domain.nix ];
 
-  options.services.tailscale.tailnetDomain = mkOption {
-    type = types.str;
-    default = "koi-bebop.ts.net";
-    description = "MagicDNS domain of the tailnet every machine joins.";
-  };
+  options.services.tailscale.exitNode = mkEnableOption "Enable exit node support";
 
   config.services.tailscale.enable = mkDefault (!config.boot.isContainer);
 

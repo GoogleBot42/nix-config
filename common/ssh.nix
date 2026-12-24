@@ -1,6 +1,8 @@
 { config, lib, ... }:
 
 {
+  imports = [ ./network/tailnet-domain.nix ];
+
   programs.ssh.knownHosts = lib.filterAttrs (n: v: v != null) (lib.concatMapAttrs
     (host: cfg: {
       ${host} = {
