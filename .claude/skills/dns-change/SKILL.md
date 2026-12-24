@@ -45,8 +45,8 @@ unintended delete, stray TTL change).
 Workflow **"Push DigitalOcean DNS"** (`.gitea/workflows/dns-push.yaml`),
 same no-input dispatch. It re-renders master and runs `dnscontrol push`,
 actually applying the diff. Corrected from brief: both workflows declare
-`runs-on: nixos`, not `s0`. `s0` is the only machine with the
-`gitea-actions-runner` role, so the `nixos`-labeled runner does physically
+`runs-on: nixos-podman`, not `s0`. `s0` is the only machine with the
+`gitea-actions-runner` role, so the `nixos-podman`-labeled runner does physically
 run on s0 — but "s0" never appears in the workflow file or dispatch UI.
 
 ## 5. Verify propagation

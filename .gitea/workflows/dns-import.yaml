@@ -5,12 +5,11 @@ on:
 
 env:
   DEBIAN_FRONTEND: noninteractive
-  PATH: /run/current-system/sw/bin/
   XDG_CONFIG_HOME: ${{ runner.temp }}/.config
 
 jobs:
   import-live-dns:
-    runs-on: nixos
+    runs-on: nixos-podman
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v4

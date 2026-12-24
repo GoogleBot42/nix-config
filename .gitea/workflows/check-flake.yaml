@@ -9,14 +9,13 @@ concurrency:
 
 env:
   DEBIAN_FRONTEND: noninteractive
-  PATH: /run/current-system/sw/bin/
   XDG_CONFIG_HOME: ${{ runner.temp }}/.config
   ATTIC_ENDPOINT: ${{ vars.ATTIC_ENDPOINT }}
   ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
 
 jobs:
   check-flake:
-    runs-on: nixos
+    runs-on: nixos-podman
     # Cold flake checks can trigger large uncached Nix builds.
     timeout-minutes: 360
     steps:

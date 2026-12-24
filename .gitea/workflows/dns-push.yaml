@@ -9,13 +9,12 @@ concurrency:
 
 env:
   DEBIAN_FRONTEND: noninteractive
-  PATH: /run/current-system/sw/bin/
   XDG_CONFIG_HOME: .gitea/hermes-gitea-config
   DNSCONFIG_PATH: dnsconfig.js
 
 jobs:
   push-live-dns:
-    runs-on: nixos
+    runs-on: nixos-podman
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v4
