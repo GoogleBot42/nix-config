@@ -74,11 +74,11 @@ file fails at that step. Seed first, then set the option.
 
 4. Deploy with `--boot`, reboot, and unlock with the alias. Have the
    fallback path ready for the first boot (LAN for fry and s0, the OVH KVM
-   console or `unlock_kif` for kif).
+   console or `unlock_kif` for kif, the keyboard for howl).
 
-The initrd needs working wired networking of its own. howl has none
-configured in its initrd (no DHCP there, no driver for the USB adapter), so
-it cannot be onboarded until that exists.
+The initrd needs working wired networking of its own; it has no wifi. howl
+is reachable in its initrd only while its USB ethernet adapter (r8152) is
+plugged in.
 
 ## When the node does not come up
 
