@@ -28,7 +28,8 @@
 	//
 	// tag:initrd (the <host>-initrd node a LUKS machine runs from its initrd,
 	// whose key sits unencrypted in /boot) takes ssh from workstations for the
-	// boot unlock and may open no connection of its own.
+	// boot unlock. The only connection it may open is to the tang gates (7500)
+	// on kif and s0, which decide for themselves whether to answer it.
 
 	"tagOwners": {
 		"tag:workstation": ["mrunyan7@gmail.com"],
@@ -150,12 +151,17 @@
 			"ip":  ["tcp:443"],
 		},
 		// ===========================================
-		// INITRD (boot unlock ssh, inbound only)
+		// INITRD (boot unlock ssh in, tang gates out)
 		// ===========================================
 		{
 			"src": ["tag:workstation"],
 			"dst": ["tag:initrd"],
 			"ip":  ["tcp:22"],
+		},
+		{
+			"src": ["tag:initrd"],
+			"dst": ["kif", "s0"],
+			"ip":  ["tcp:7500"],
 		},
 		// ===========================================
 		// EXIT NODE
@@ -287,8 +293,24 @@
 			"deny": ["tag:initrd:22"],
 		},
 		{
+			"src":    "tag:initrd",
+			"accept": ["kif:7500", "s0:7500"],
+		},
+		{
 			"src":  "tag:initrd",
-			"deny": ["tag:server:22", "tag:server:80", "tag:server:443", "tag:workstation:22", "tag:iot:80", "tag:initrd:22"],
+			"deny": ["tag:server:22", "tag:server:80", "tag:server:443", "tag:workstation:22", "tag:iot:80", "tag:initrd:22", "fry:7500", "tag:initrd:7500"],
+		},
+		{
+			"src":  "tag:workstation",
+			"deny": ["kif:7500", "s0:7500"],
+		},
+		{
+			"src":  "tag:server",
+			"deny": ["kif:7500", "s0:7500"],
+		},
+		{
+			"src":  "tag:external",
+			"deny": ["kif:7500", "s0:7500"],
 		},
 		// ===========================================
 		// PGS SSH TESTS

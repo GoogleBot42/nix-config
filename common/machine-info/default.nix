@@ -60,6 +60,14 @@ let
               '';
             };
 
+            tailscaleIP = lib.mkOption {
+              default = null;
+              type = lib.types.nullOr lib.types.str;
+              description = ''
+                The tailnet (100.x) address of this machine's initrd node. The tang gates know the node by this address alone.
+              '';
+            };
+
             tailscaleHost = lib.mkOption {
               default = null;
               type = lib.types.nullOr lib.types.str;
@@ -77,6 +85,13 @@ let
         type = lib.types.nullOr lib.types.str;
         description = ''
           The static public IP address of this machine, if it has one.
+        '';
+      };
+      tailscaleIP = lib.mkOption {
+        default = null;
+        type = lib.types.nullOr lib.types.str;
+        description = ''
+          The tailnet (100.x) address of this machine's own node. Used where MagicDNS is not available, such as the initrd, and by the tang gates to tell whether the machine is up.
         '';
       };
       userKeys = lib.mkOption {
