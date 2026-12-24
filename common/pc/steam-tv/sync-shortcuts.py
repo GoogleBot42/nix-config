@@ -242,12 +242,46 @@ def sync_layouts(config_dir, apps, controller_types, layouts, aliases, steam_roo
     drop_device_choices(config_dir, apps)
 
 
+def child(mapping, key):
+    """The section stored under key, whatever case Steam wrote it in."""
+    for existing in mapping:
+        if existing.lower() == key.lower():
+            return mapping[existing]
+    mapping[key] = vdf.VDFDict()
+    return mapping[key]
+
+
+def disable_idle_suspend(path):
+    """Turn off Steam's own "sleep when idle", as its settings page writes it.
+
+    Steam measures idleness by the clock, so after a sleep longer than its
+    timeout it asks for another suspend the moment the machine resumes.
+    """
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = vdf.loads(f.read(), mapper=vdf.VDFDict, merge_duplicate_keys=False)
+    except FileNotFoundError:
+        return
+    system = data
+    for key in ("InstallConfigStore", "Software", "Valve", "Steam", "system"):
+        system = child(system, key)
+    if system.get("IdleSuspendACSeconds") == "0":
+        return
+    vdf_set(system, "IdleSuspendACSeconds", "0")
+    tmp = path + ".steam-tv.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(vdf.dumps(data, pretty=True))
+    os.replace(tmp, path)
+    print(f"{path}: idle suspend disabled")
+
+
 def main():
     with open(sys.argv[1]) as f:
         declared = json.load(f)
     apps = declared["shortcuts"]
     remove = set(declared["remove"])
     steam_root = os.path.expanduser("~/.local/share/Steam")
+    disable_idle_suspend(os.path.join(steam_root, "config", "config.vdf"))
     for config_dir in sorted(glob.glob(os.path.join(steam_root, "userdata", "*", "config"))):
         account = os.path.basename(os.path.dirname(config_dir))
         if account == "0":  # placeholder for "no account", never a real login
