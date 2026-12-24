@@ -17,6 +17,11 @@
 #
 # Recyclarr only creates and updates the profiles named here. Which profile a
 # series or movie uses is chosen in the apps.
+#
+# This is a module for the servarr container, imported from media.nix: it
+# reaches the apps on localhost and fetches the guides through the VPN. The
+# container is ephemeral, so recyclarr's state (a clone of the guides and its
+# id cache) is rebuilt after a container restart.
 
 let
   # The apps generate their own API keys into their config.xml, which only
@@ -58,7 +63,7 @@ in
     enable = true;
     configuration = {
       radarr.radarr = {
-        base_url = "http://servarr.containers:7878";
+        base_url = "http://localhost:7878";
         api_key._secret = "${apiKeyDir}/radarr";
 
         quality_definition = {
@@ -90,7 +95,7 @@ in
       };
 
       sonarr.sonarr = {
-        base_url = "http://servarr.containers:8989";
+        base_url = "http://localhost:8989";
         api_key._secret = "${apiKeyDir}/sonarr";
 
         quality_definition = {
@@ -130,7 +135,6 @@ in
     description = "Extract the Sonarr and Radarr API keys for recyclarr";
     requiredBy = [ "recyclarr.service" ];
     before = [ "recyclarr.service" ];
-    unitConfig.RequiresMountsFor = [ "/var/lib" ];
     serviceConfig.Type = "oneshot";
     path = [ pkgs.coreutils pkgs.gnused ];
     script = ''
@@ -147,7 +151,7 @@ in
   };
 
   systemd.services.recyclarr = {
-    after = [ "container@servarr.service" ];
-    wants = [ "container@servarr.service" ];
+    after = [ "sonarr.service" "radarr.service" ];
+    wants = [ "sonarr.service" "radarr.service" ];
   };
 }

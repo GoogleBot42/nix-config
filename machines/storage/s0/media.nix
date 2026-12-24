@@ -182,6 +182,7 @@ in
         imports = [
           (mkServiceUsers [ "sonarr" "radarr" "lidarr" "bazarr" ])
           (groupWritable [ "sonarr" "radarr" "lidarr" "bazarr" ])
+          ./recyclarr.nix
         ];
 
         # nspawn creates the /var/lib/private mount-point parent as 0755, but
