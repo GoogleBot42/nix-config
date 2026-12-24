@@ -24,14 +24,14 @@ nothing, because the state file sits unencrypted in `/boot`.
 Unlock from a workstation:
 
 ```bash
-unlock-over-tailscale_<host>      # = ssh root@<host>-initrd
+unlock_<host>      # = ssh root@<host>-initrd
 ```
 
 The login shell is `systemd-tty-ask-password-agent`; type the passphrase
 once per prompt. No command can be run in the initrd over ssh. The initrd
 sshd also still listens on the machine's ordinary addresses, so
-`unlock_<host>` (LAN / clearnet) and `unlock-over-tor_<host>` keep working
-and are the fallback when the node does not come up.
+`unlock-over-clearnet_<host>` (LAN / clearnet, where a machine has one) keeps working and
+is the fallback when the node does not come up.
 
 ## Onboarding a machine
 
@@ -69,12 +69,12 @@ file fails at that step. Seed first, then set the option.
 3. In `machines/<host>/properties.nix`, set
    `remoteUnlock.tailscaleHost = "<host>-initrd";`. That alone turns the
    node on for the machine and gives every machine the known_hosts entry
-   (the existing `remoteUnlock.hostKey`) and the `unlock-over-tailscale_`
+   (the existing `remoteUnlock.hostKey`) and the `unlock_<host>`
    alias.
 
 4. Deploy with `--boot`, reboot, and unlock with the alias. Have the
    fallback path ready for the first boot (LAN for fry and s0, the OVH KVM
-   console or `unlock_kif` for kif, the keyboard for howl).
+   console or `unlock-over-clearnet_kif` for kif, the keyboard for howl).
 
 The initrd needs working wired networking of its own; it has no wifi. howl
 is reachable in its initrd only while its USB ethernet adapter (r8152) is

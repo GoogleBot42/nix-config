@@ -5,7 +5,7 @@ A NixOS flake managing multiple machines with role-based configuration, agenix s
 ## Layout
 
 - `/common` - shared configuration imported by all machines
-  - `/boot` - bootloaders, CPU microcode, remote LUKS unlock over Tor
+  - `/boot` - bootloaders, CPU microcode, remote LUKS unlock over Tailscale
   - `/network` - Tailscale, PIA VPN with leak-proof containers, sandbox networking
   - `/pc` - desktop/graphical config (enabled by the `personal` role)
   - `/server` - self-hosted service definitions (Gitea, Matrix, Nextcloud, media stack, etc.)
@@ -33,7 +33,7 @@ A NixOS flake managing multiple machines with role-based configuration, agenix s
 
 **Machine properties module system** — `properties.nix` files form a separate lightweight module system (`machine-info`) for recording machine metadata (hostnames, architecture, roles, SSH keys). Since every machine's properties are visible to every other machine, each system can reflect on the properties of the entire fleet — enabling automatic SSH trust, role-based secret access, and cross-machine coordination without duplicating information.
 
-**Remote LUKS unlock over Tor** — Machines with encrypted root disks can be unlocked remotely via SSH. An embedded Tor hidden service starts in the initrd so the machine is reachable even without a known IP, using a separate SSH host key for the boot environment.
+**Remote LUKS unlock over Tailscale** — Machines with encrypted root disks can be unlocked remotely via SSH. The initrd runs a tailnet node of its own (`<host>-initrd`) so the machine is reachable from any workstation on the tailnet, using a separate SSH host key for the boot environment.
 
 **VPN containers** — A `pia-vpn` module provides leak-proof VPN networking for containers. The host creates a WireGuard interface and runs tinyproxy on a bridge network for PIA API bootstrap. A dedicated VPN container authenticates with PIA via the proxy, configures WireGuard, and masquerades bridge traffic through the tunnel. Service containers default-route exclusively through the VPN container — leakage is impossible by network topology. Supports port forwarding with automatic port assignment.
 

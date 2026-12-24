@@ -224,7 +224,7 @@
         <dt>nginx</dt><dd>${m.nginx ? `${esc(m.nginx.version)} · ${vh.length} vhosts${pub ? ` · <span class="warn">${pub} internet-facing</span>` : ''}${m.nginx.tailscaleAuth.enable ? ' · tailscale-auth on' : ''}` : '<span class="muted">not running</span>'}</dd>
         <dt>Firewall</dt><dd>${fw.enable ? `on · trusted: ${list(fw.trustedInterfaces, code)}` : '<span class="warn">disabled</span>'}</dd>
         ${m.mail ? `<dt>Mail</dt><dd>${code(m.mail.fqdn)} for ${m.mail.domains.length} domains</dd>` : ''}
-        ${m.remoteUnlock ? `<dt>Unlock</dt><dd>${esc(m.remoteUnlock.clearnetHost || '')} ${m.remoteUnlock.onionHost ? '· onion' : ''}</dd>` : ''}
+        ${m.remoteUnlock ? `<dt>Unlock</dt><dd>${esc([m.remoteUnlock.tailscaleHost, m.remoteUnlock.clearnetHost].filter(Boolean).join(' · '))}</dd>` : ''}
       </dl>
     </div>`;
   }).join('');

@@ -126,10 +126,6 @@ in
     # allow building ARM derivations
     boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 
-    # for luks onlock over tor
-    services.tor.enable = true;
-    services.tor.client.enable = true;
-
     # Enable wayland support in various chromium based applications
     environment.sessionVariables.NIXOS_OZONE_WL = "1";
 

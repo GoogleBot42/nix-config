@@ -15,7 +15,7 @@
 #     --extra-files /home/googlebot/workspace/kif-bootstrap/extra-files \
 #     root@15.204.91.158
 #
-# That same passphrase is what you type into the remote-unlock ssh/tor session
+# That same passphrase is what you type into the remote-unlock ssh session
 # at every subsequent boot (disko does NOT persist the key file into settings,
 # so boot is interactive, not key-file based).
 {

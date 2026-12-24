@@ -29,17 +29,7 @@ mount /dev/vda1 /mnt/boot
 mkdir /mnt/secret
 ```
 
-In `/tmp/tor.rc`
-```
-DataDirectory /tmp/my-dummy.tor/
-SOCKSPort 127.0.0.1:10050 IsolateDestAddr
-SOCKSPort 127.0.0.1:10063
-HiddenServiceDir /mnt/secret/onion
-HiddenServicePort 1234 127.0.0.1:1234
-```
-
 ```sh
-nix-shell -p tor --run "tor -f /tmp/tor.rc"
 ssh-keygen -q -N "" -t rsa -b 4096 -f /mnt/secret/ssh_host_rsa_key
 ssh-keygen -q -N "" -t ed25519 -f /mnt/secret/ssh_host_ed25519_key
 ```

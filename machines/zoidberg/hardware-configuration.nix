@@ -26,7 +26,6 @@
   # The passphrase over ssh, for a boot the TPM does not unlock.
   remoteLuksUnlock = {
     enable = true;
-    enableTorUnlock = false;
     kernelModules = [ "igc" ];
   };
 

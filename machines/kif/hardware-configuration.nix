@@ -27,7 +27,7 @@
   # back to a single entry; grub still installs to /dev/sda.
   boot.loader.grub.devices = lib.mkForce [ "/dev/sda" ];
 
-  # Remote LUKS unlock over ssh/tor in the initrd. The LUKS device itself
+  # Remote LUKS unlock over ssh in the initrd. The LUKS device itself
   # (enc-pv) and all filesystems/swap are declared by machines/kif/disko.nix,
   # so there are deliberately no boot.initrd.luks.devices / fileSystems /
   # swapDevices entries here.

@@ -9,7 +9,7 @@
       };
       "${host}-remote-unlock" =
         if cfg.remoteUnlock != null then {
-          hostNames = builtins.filter (h: h != null) [ cfg.remoteUnlock.clearnetHost cfg.remoteUnlock.onionHost ]
+          hostNames = builtins.filter (h: h != null) [ cfg.remoteUnlock.clearnetHost ]
             ++ lib.optionals (cfg.remoteUnlock.tailscaleHost != null) [
             cfg.remoteUnlock.tailscaleHost
             "${cfg.remoteUnlock.tailscaleHost}.${config.services.tailscale.tailnetDomain}"
@@ -29,9 +29,7 @@
           } else { })
         config.machines.hosts;
     in
-    lib.concatMapAttrs (host: addr: { "unlock-over-tor_${host}" = "torsocks ssh root@${addr}"; }) (unlockHosts "onionHost")
+    lib.concatMapAttrs (host: addr: { "unlock_${host}" = "ssh root@${addr}"; }) (unlockHosts "tailscaleHost")
     //
-    lib.concatMapAttrs (host: addr: { "unlock-over-tailscale_${host}" = "ssh root@${addr}"; }) (unlockHosts "tailscaleHost")
-    //
-    lib.concatMapAttrs (host: addr: { "unlock_${host}" = "ssh root@${addr}"; }) (unlockHosts "clearnetHost");
+    lib.concatMapAttrs (host: addr: { "unlock-over-clearnet_${host}" = "ssh root@${addr}"; }) (unlockHosts "clearnetHost");
 }

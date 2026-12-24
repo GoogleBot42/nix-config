@@ -69,14 +69,6 @@ let
               '';
             };
 
-            onionHost = lib.mkOption {
-              default = null;
-              type = lib.types.nullOr lib.types.str;
-              description = ''
-                The hostname resolvable over tor used to luks boot unlock this machine
-              '';
-            };
-
           };
         });
       };
@@ -156,10 +148,10 @@ in
             '';
           }
           {
-            assertion = cfg.remoteUnlock == null || (cfg.remoteUnlock.clearnetHost != null || cfg.remoteUnlock.tailscaleHost != null || cfg.remoteUnlock.onionHost != null);
+            assertion = cfg.remoteUnlock == null || (cfg.remoteUnlock.clearnetHost != null || cfg.remoteUnlock.tailscaleHost != null);
             message = ''
               Error with config for ${name}
-              At least one of clearnet host, tailscale host or onion host must be defined.
+              At least one of clearnet host or tailscale host must be defined.
             '';
           }
           {
@@ -174,13 +166,6 @@ in
             message = ''
               Error with config for ${name}
               Tailscale unlock hostname cannot be in the list of hostnames: the initrd is a tailnet node of its own.
-            '';
-          }
-          {
-            assertion = cfg.remoteUnlock == null || cfg.remoteUnlock.onionHost == null || lib.strings.hasSuffix ".onion" cfg.remoteUnlock.onionHost;
-            message = ''
-              Error with config for ${name}
-              Tor unlock hostname must be an onion address.
             '';
           }
           {

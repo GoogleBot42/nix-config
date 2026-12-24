@@ -324,7 +324,7 @@ let
       tailnetName = if cfg.services.tailscale.enable then "${name}.${cfg.services.tailscale.tailnetDomain}" else null;
       remoteUnlock =
         if props.remoteUnlock == null then null
-        else { inherit (props.remoteUnlock) clearnetHost onionHost; };
+        else { inherit (props.remoteUnlock) clearnetHost tailscaleHost; };
       nixosRelease = cfg.system.nixos.release;
       kernel = cfg.boot.kernelPackages.kernel.version;
       sshPorts = cfg.services.openssh.ports;

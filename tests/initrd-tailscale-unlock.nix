@@ -51,7 +51,6 @@ pkgs.testers.runNixOSTest {
 
       remoteLuksUnlock = {
         enable = true;
-        enableTorUnlock = false;
         tailscale.enable = true;
         sshHostKeys = [ (keys + "/ssh_host_ed25519_key") ];
         sshAuthorizedKeys = [ (lib.readFile (keys + "/id_ed25519.pub")) ];
