@@ -107,12 +107,6 @@ in
     system76-keyboard-configurator
   ];
 
-  services.ollama = {
-    enable = true;
-    package = pkgs.ollama-vulkan;
-    host = "127.0.0.1";
-  };
-
   # Open WebUI reads the key it sends to Hermes from its environment at start.
   systemd.services.open-webui.restartTriggers = [
     (builtins.hashFile "sha256" config.age.secrets.hermes-env.file)
@@ -127,7 +121,7 @@ in
       DO_NOT_TRACK = "True";
       SCARF_NO_ANALYTICS = "True";
       ENABLE_FORWARD_USER_INFO_HEADERS = "True";
-      OLLAMA_API_BASE_URL = "http://localhost:${toString config.services.ollama.port}";
+      ENABLE_OLLAMA_API = "False";
       OPENAI_API_BASE_URL = "http://${hermesWorkspaceIp}:8642/v1";
     };
   };
