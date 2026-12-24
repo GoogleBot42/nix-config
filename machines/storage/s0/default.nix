@@ -6,6 +6,7 @@
     ./frigate.nix
     ./home-automation.nix
     ./media.nix
+    ./recyclarr.nix
   ];
 
   networking.hostName = "s0";
