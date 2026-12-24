@@ -1,10 +1,7 @@
 { config, lib, pkgs, ... }:
 
-# Podman-backed Gitea Actions runner.
-#
-# This is intentionally separate from the legacy NixOS-container runner. New or
-# migrated workflows opt in with `runs-on: nixos-podman`, while existing
-# `runs-on: nixos` jobs remain on the legacy runner until deliberately changed.
+# Podman-backed Gitea Actions runners: `nixos-podman` for this repository's
+# own workflows, and plain ubuntu labels for unmodified GitHub Actions ones.
 
 let
   thisMachineIsARunner = config.thisMachine.hasRole."gitea-actions-runner";
