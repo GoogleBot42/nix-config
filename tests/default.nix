@@ -19,6 +19,9 @@ let
     {
       pia-vpn-port-refresh = import ./pia-vpn-port-refresh-check.nix { inherit pkgs; };
     }
+    // nixpkgs.lib.optionalAttrs (system == bootTestSystem) {
+      initrd-tailscale-unlock = import ./initrd-tailscale-unlock.nix { inherit pkgs; };
+    }
     # Boot every machine in a QEMU guest. All of them are registered for the
     # CI runner's system; a machine of another architecture is emulated.
     // nixpkgs.lib.optionalAttrs (system == bootTestSystem)

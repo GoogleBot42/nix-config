@@ -60,6 +60,15 @@ let
               '';
             };
 
+            tailscaleHost = lib.mkOption {
+              default = null;
+              type = lib.types.nullOr lib.types.str;
+              description = ''
+                The tailnet name of this machine's initrd node ("<host>-initrd"), used to luks boot unlock it over Tailscale.
+                Setting it puts that node in the initrd, which needs its seeded state on the machine first (see the initrd-tailscale-unlock skill).
+              '';
+            };
+
             onionHost = lib.mkOption {
               default = null;
               type = lib.types.nullOr lib.types.str;
@@ -147,10 +156,10 @@ in
             '';
           }
           {
-            assertion = cfg.remoteUnlock == null || (cfg.remoteUnlock.clearnetHost != null || cfg.remoteUnlock.onionHost != null);
+            assertion = cfg.remoteUnlock == null || (cfg.remoteUnlock.clearnetHost != null || cfg.remoteUnlock.tailscaleHost != null || cfg.remoteUnlock.onionHost != null);
             message = ''
               Error with config for ${name}
-              At least one of clearnet host or onion host must be defined.
+              At least one of clearnet host, tailscale host or onion host must be defined.
             '';
           }
           {
@@ -158,6 +167,13 @@ in
             message = ''
               Error with config for ${name}
               Clearnet unlock hostname cannot be in the list of hostnames for security reasons.
+            '';
+          }
+          {
+            assertion = cfg.remoteUnlock == null || cfg.remoteUnlock.tailscaleHost == null || builtins.elem cfg.remoteUnlock.tailscaleHost cfg.hostNames == false;
+            message = ''
+              Error with config for ${name}
+              Tailscale unlock hostname cannot be in the list of hostnames: the initrd is a tailnet node of its own.
             '';
           }
           {

@@ -1,7 +1,5 @@
 { config, pkgs, lib, utils, ... }:
 
-# TODO: use tailscale instead of tor https://gist.github.com/antifuchs/e30d58a64988907f282c82231dde2cbc
-
 let
   cfg = config.remoteLuksUnlock;
   askPasswordShell = pkgs.writeShellScript "initrd-ask-password-shell" ''
@@ -22,7 +20,17 @@ let
 in
 {
   options.remoteLuksUnlock = {
-    enable = lib.mkEnableOption "enable luks root remote decrypt over ssh/tor";
+    enable = lib.mkEnableOption "enable luks root remote decrypt over ssh/tailscale/tor";
+    tailscale.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = (config.thisMachine.config.remoteUnlock.tailscaleHost or null) != null;
+      defaultText = lib.literalExpression "config.thisMachine.config.remoteUnlock.tailscaleHost != null";
+      description = ''
+        Run the machine's <host>-initrd tailnet node (boot.initrd.tailscale)
+        so the unlock sshd is reachable over Tailscale. On by default once
+        properties.nix names the node in remoteUnlock.tailscaleHost.
+      '';
+    };
     enableTorUnlock = lib.mkOption {
       type = lib.types.bool;
       default = cfg.enable;
@@ -63,6 +71,7 @@ in
   config = lib.mkIf cfg.enable {
     # Unlock LUKS disk over ssh
     boot.initrd.network.enable = true;
+    boot.initrd.tailscale.enable = cfg.tailscale.enable;
 
     # The filesystems inside the LUKS volume only appear once someone has
     # entered the passphrase, which over ssh can take arbitrarily long. The

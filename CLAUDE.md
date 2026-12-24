@@ -9,6 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - When spawning subagents, prefer the cheaper Opus or Sonnet models (via the Agent tool's `model` parameter) wherever the task allows — searches, exploration, mechanical edits. Reserve the session's default model for work that genuinely needs it.
 - When the user says "update" a machine or the config, they mean pull to tip of master and redeploy at the current pin — never touch `flake.lock` unless explicitly asked to update inputs.
 - Before deploying to a remote machine, read the `deploy` skill — first-deploy rollback traps and smoke-test rules live there.
+- LUKS machines are unlocked at boot over ssh to their `<host>-initrd` tailnet node; onboarding, the seeded state file and recovery: the `initrd-tailscale-unlock` skill.
 - After substantial work, run the `reflect` skill to catch stale or missing guidance ("no changes needed" is the normal outcome).
 
 ## What This Is

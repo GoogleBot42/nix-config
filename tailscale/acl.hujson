@@ -25,6 +25,10 @@
 	//
 	// tag:claude (cloud Claude agents) reaches only HTTPS on kif, where
 	// nginx-auth admits it to git.neet.dev alone.
+	//
+	// tag:initrd (the <host>-initrd node a LUKS machine runs from its initrd,
+	// whose key sits unencrypted in /boot) takes ssh from workstations for the
+	// boot unlock and may open no connection of its own.
 
 	"tagOwners": {
 		"tag:workstation": ["mrunyan7@gmail.com"],
@@ -32,6 +36,7 @@
 		"tag:external":    ["mrunyan7@gmail.com"],
 		"tag:iot":         ["mrunyan7@gmail.com"],
 		"tag:claude":      ["mrunyan7@gmail.com"],
+		"tag:initrd":      ["mrunyan7@gmail.com"],
 	},
 
 	"hosts": {
@@ -145,6 +150,14 @@
 			"ip":  ["tcp:443"],
 		},
 		// ===========================================
+		// INITRD (boot unlock ssh, inbound only)
+		// ===========================================
+		{
+			"src": ["tag:workstation"],
+			"dst": ["tag:initrd"],
+			"ip":  ["tcp:22"],
+		},
+		// ===========================================
 		// EXIT NODE
 		// ===========================================
 		{
@@ -249,6 +262,33 @@
 		{
 			"src":  "tag:iot",
 			"deny": ["tag:server:1688"],
+		},
+		// ===========================================
+		// INITRD TESTS
+		// ===========================================
+		{
+			"src":    "tag:workstation",
+			"accept": ["tag:initrd:22"],
+		},
+		{
+			"src":  "tag:workstation",
+			"deny": ["tag:initrd:80", "tag:initrd:443"],
+		},
+		{
+			"src":  "tag:server",
+			"deny": ["tag:initrd:22"],
+		},
+		{
+			"src":  "tag:external",
+			"deny": ["tag:initrd:22"],
+		},
+		{
+			"src":  "tag:claude",
+			"deny": ["tag:initrd:22"],
+		},
+		{
+			"src":  "tag:initrd",
+			"deny": ["tag:server:22", "tag:server:80", "tag:server:443", "tag:workstation:22", "tag:iot:80", "tag:initrd:22"],
 		},
 		// ===========================================
 		// PGS SSH TESTS
