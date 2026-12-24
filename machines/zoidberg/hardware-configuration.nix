@@ -23,6 +23,22 @@
     devices."enc-pv".secretFile = "/secret/decrypt.jwe";
   };
 
+  # The passphrase over ssh, for a boot the TPM does not unlock.
+  remoteLuksUnlock = {
+    enable = true;
+    enableTorUnlock = false;
+    kernelModules = [ "igc" ];
+  };
+
+  # Ensures that dhcp is active during initrd (Network Manager is used post boot)
+  boot.initrd.systemd.network = {
+    enable = true;
+    networks."10-default" = {
+      matchConfig.Type = "ether";
+      networkConfig.DHCP = "yes";
+    };
+  };
+
   # disks
   boot.initrd.luks.devices."enc-pv" = {
     device = "/dev/disk/by-uuid/04231c41-2f13-49c0-8fce-0357eea67990";

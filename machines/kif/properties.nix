@@ -30,5 +30,6 @@
 
     clearnetHost = "unlock.kif.neet.dev";
     onionHost = "wshugj3c32ko237dysz6jjmoglsm5xmdaafx4dlthd5zlpfiw37pi2yd.onion";
+    tailscaleHost = "kif-initrd";
   };
 }
