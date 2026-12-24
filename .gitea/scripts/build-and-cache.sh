@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Configure Attic cache
+# Log in to Attic for the push below. Builds substitute from it through the
+# Nix daemon, which has the cache and its credentials configured already.
 attic login local "$ATTIC_ENDPOINT" "$ATTIC_TOKEN"
-attic use local:nixos
 
 # Check flake.
 # deploy-rs uses the conventional top-level `deploy` flake output, which current

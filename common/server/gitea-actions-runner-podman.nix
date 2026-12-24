@@ -29,46 +29,41 @@ let
     )
   );
 
-  # Nix settings for jobs. act parses the image's Env as dotenv lines, so a
-  # multi-line NIX_CONFIG breaks every image variable; ship a nix.conf instead.
-  # The host substituters are repeated here because the job container has
-  # its own /etc; the host store itself is visible through the /nix overlay.
-  runnerNixConf = pkgs.writeTextDir "etc/nix/nix.conf" (''
+  # Jobs are clients of the host's Nix daemon (see the container options
+  # below), so the only setting that is theirs is which commands exist.
+  runnerNixConf = pkgs.writeTextDir "etc/nix/nix.conf" ''
     experimental-features = nix-command flakes
-    sandbox = false
-    substituters = ${toString config.nix.settings.substituters}
-    trusted-public-keys = ${toString config.nix.settings.trusted-public-keys}
-  '' + lib.optionalString (config.boot.binfmt.emulatedSystems != [ ]) ''
-    extra-platforms = ${toString config.boot.binfmt.emulatedSystems}
-  '');
+  '';
+
+  runnerImageRoot = pkgs.buildEnv {
+    name = "gitea-runner-image-root";
+    pathsToLink = [ "/bin" "/etc" ];
+    paths = (with pkgs; [
+      attic-client
+      bashInteractive
+      cacert
+      coreutils
+      curl
+      findutils
+      gawk
+      git
+      gnugrep
+      gnused
+      gnutar
+      gzip
+      jq
+      nix
+      nodejs
+      openssh
+      xz
+      zstd
+    ]) ++ [ runnerNixConf ] ++ binfmtInterpreterRoots;
+  };
 
   runnerImage = pkgs.dockerTools.buildImageWithNixDb {
     name = runnerImageName;
     tag = runnerImageTag;
-    copyToRoot = pkgs.buildEnv {
-      name = "gitea-runner-image-root";
-      pathsToLink = [ "/bin" "/etc" ];
-      paths = (with pkgs; [
-        attic-client
-        bashInteractive
-        cacert
-        coreutils
-        curl
-        findutils
-        gawk
-        git
-        gnugrep
-        gnused
-        gnutar
-        gzip
-        jq
-        nix
-        nodejs
-        openssh
-        xz
-        zstd
-      ]) ++ [ runnerNixConf ] ++ binfmtInterpreterRoots;
-    };
+    copyToRoot = runnerImageRoot;
     # Go, git and nix all derive their state directories from HOME, which act
     # does not set for job containers.
     extraCommands = "mkdir -m 0700 -p root";
@@ -78,6 +73,7 @@ let
         "USER=root"
         "HOME=/root"
         "NIX_PAGER=cat"
+        "NIX_REMOTE=daemon"
         "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
         "NIX_SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
       ];
@@ -91,6 +87,17 @@ in
     # flag so job containers can exec foreign-arch binaries without the
     # interpreter existing in their rootfs.
     boot.binfmt.preferStaticEmulators = true;
+
+    # Jobs reach the binary cache at this host's tailnet name, but from a
+    # podman bridge, which the firewall does not trust the way it trusts
+    # tailscale0.
+    networking.firewall.interfaces."podman+".allowedTCPPorts =
+      lib.mkIf config.services.atticd.enable
+        [ (lib.toInt (lib.last (lib.splitString ":" config.services.atticd.settings.listen))) ];
+
+    # The host store is mounted over the job image's own, so every program
+    # in the image has to stay in the host store too.
+    system.extraDependencies = [ runnerImageRoot ];
 
     virtualisation.podman = {
       enable = true;
@@ -130,18 +137,28 @@ in
         # regardless of the workflow's timeout-minutes; keep this at least
         # as large as the longest workflow timeout (check-flake: 360 min).
         runner.timeout = "6h";
+        # Two jobs at once, so a long flake check does not queue every other
+        # push behind it. Both build through the one host daemon, which
+        # locks derivations, so overlapping jobs share work.
+        runner.capacity = 2;
         container = {
           force_pull = false;
           require_docker = true;
           docker_host = "unix:///run/podman/podman.sock";
-          # Reuse the host Nix store as a read-only lowerdir with a private
-          # per-container writable overlay. Mount all of /nix, not just
-          # /nix/store, so the copied-up Nix DB remains consistent with the
-          # visible store paths while writes still stay out of the host store.
-          options = "--volume /nix:/nix:O";
+          # Jobs build through the host's Nix daemon: its socket, and the
+          # host store read-only so a job can read what the daemon built.
+          # A job must not run a Nix of its own on top of the host store.
+          # The host keeps writing to that store (deploys build here, the
+          # garbage collector deletes), and a second Nix with its own
+          # database then finds paths appearing and vanishing under it.
+          #
+          # Root in a job is a trusted user of that daemon, which is root
+          # on this host in all but name. Only run this repository's own
+          # workflows here; anything else belongs on the ubuntu runner.
+          options = "--volume /nix/store:/nix/store:ro --volume /nix/var/nix/daemon-socket:/nix/var/nix/daemon-socket";
           # act drops every bind that is not allow-listed here, silently apart
-          # from a per-job log line, so the overlay above depends on this.
-          valid_volumes = [ "/nix" ];
+          # from a per-job log line, so the mounts above depend on this.
+          valid_volumes = [ "/nix/store" "/nix/var/nix/daemon-socket" ];
         };
       };
     };
@@ -163,7 +180,7 @@ in
     # Plain ubuntu-latest runner so unmodified GitHub Actions workflows work.
     # Jobs run in the catthehacker images, which mirror the tooling of
     # GitHub-hosted ubuntu runners. Kept as a separate instance so the
-    # nix-specific container options above (host /nix overlay) don't apply
+    # nix-specific container options above (host store and Nix daemon) don't apply
     # to ubuntu jobs.
     services.gitea-actions-runner.instances.${ubuntuRunnerInstance} = {
       enable = true;
