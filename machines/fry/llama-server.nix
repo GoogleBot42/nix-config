@@ -33,6 +33,9 @@ let
       hash = "sha256-L7OAPVYDmtJ85EBIdgr3ZX9IdSB8bA2O1hQ8ZD6nJiA=";
     };
     npmDepsHash = "sha256-DTRhawes52okfj8z8F5fhrU7KeAOUoxyAcb1xaaRyiw=";
+    # Asserts that reads from the build directory stay in direct I/O mode,
+    # which depends on the builder's filesystem (fails on bcachefs).
+    disabledTests = old.disabledTests ++ [ "test-llama-mmap" ];
     cmakeFlags = old.cmakeFlags ++ [
       (lib.cmakeFeature "LLAMA_BUILD_NUMBER" buildNumber)
       (lib.cmakeFeature "LLAMA_BUILD_COMMIT" "b3c4781")
