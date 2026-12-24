@@ -66,6 +66,9 @@ lib.mapAttrs (_: secret: secret // { publicKeys = lib.unique secret.publicKeys; 
   "hindsight-control-plane-access-key.age".publicKeys = personal;
   "agent-email-pw.age".publicKeys = personal;
 
+  # llama.cpp API on fry, for every machine with a service that calls it
+  "llama-api-key.age".publicKeys = everyone;
+
   # For ACME DNS Challenge
   "digitalocean-dns-credentials.age".publicKeys = dns-challenge;
 

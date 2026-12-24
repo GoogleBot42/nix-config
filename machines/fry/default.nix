@@ -6,6 +6,7 @@ in
 {
   imports = [
     ./hardware-configuration.nix
+    ./llama-server.nix
   ];
 
   steamvr.amdgpuHighPriority = true;
@@ -152,12 +153,23 @@ in
             proxyPass = internal;
             proxyWebsockets = true;
           };
+        # Long generations stream slowly and image prompts are large.
+        mkStreamingVirtualHost = external: internal:
+          mkHost external {
+            proxyPass = internal;
+            extraConfig = ''
+              proxy_buffering off;
+              proxy_read_timeout 1h;
+              client_max_body_size 100m;
+            '';
+          };
       in
       lib.mkMerge [
         (mkVirtualHost "chat.fry.neet.dev" "http://localhost:${toString config.services.open-webui.port}")
         (mkVirtualHost "hermes.fry.neet.dev" "http://${hermesWorkspaceIp}:9119")
         (mkVirtualHost "hermes-memories.fry.neet.dev" "http://${hermesWorkspaceIp}:9999")
         (mkVirtualHost "hooks.fry.neet.dev" "http://${hermesWorkspaceIp}:8644")
+        (mkStreamingVirtualHost "llm.fry.neet.dev" "http://localhost:${toString config.services.llama-cpp.settings.port}")
       ];
   };
 

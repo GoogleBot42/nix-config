@@ -232,6 +232,15 @@
             statusCheck = true;
             id = "9_836_hermes";
           };
+          llm = {
+            title = "llama.cpp";
+            description = "Mistral 5 Nano on fry";
+            icon = "fas fa-microchip";
+            url = "https://llm.fry.neet.dev";
+            target = "sametab";
+            statusCheck = true;
+            id = "20_836_llm";
+          };
           gitea = {
             title = "Gitea";
             description = "git.neet.dev";
@@ -337,6 +346,7 @@
           servicesItems.grafana
           servicesItems.metrics
           servicesItems.inventory
+          servicesItems.llm
         ];
       in
       {

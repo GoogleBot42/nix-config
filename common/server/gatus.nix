@@ -396,6 +396,16 @@ in
             ];
             alerts = [{ type = "ntfy"; }];
           }
+          {
+            name = "llama.cpp";
+            group = "fry";
+            url = "https://llm.fry.neet.dev/health";
+            interval = "5m";
+            conditions = [
+              "[STATUS] == 200"
+            ];
+            alerts = [{ type = "ntfy"; }];
+          }
         ];
       };
     };

@@ -546,11 +546,11 @@
     "secrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1798061019,
-        "narHash": "sha256-NhmKFfHCzIKdo50GQY6NzSQAQ6p5QlWx/972/jBTO/g=",
+        "lastModified": 1798147858,
+        "narHash": "sha256-xGUyxIAwrgdq0Uzr8wFq7lWopqWStXtp9/abpfTHSE4=",
         "ref": "refs/heads/master",
-        "rev": "350ce672f3c65add1819ec7f0126de2cdcebc042",
-        "revCount": 27,
+        "rev": "8e4a0ee750f4f938ead0d1fa540bbb56949cce47",
+        "revCount": 28,
         "type": "git",
         "url": "https://git.neet.dev/zuckerberg/nix-config-secrets"
       },
