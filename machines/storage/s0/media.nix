@@ -26,6 +26,8 @@ let
   # dynamically allocated uid would not survive a restart. 399 sits above the
   # static ids nixpkgs assigns and below its dynamic range (400-999).
   bazarrUid = 399;
+  # The subtitle jobs (./subtitles) write into the library as their own user.
+  subtitlesUid = 398;
 
   serviceUsers = {
     transmission = config.ids.uids.transmission;
@@ -33,6 +35,7 @@ let
     radarr = config.ids.uids.radarr;
     lidarr = config.ids.uids.lidarr;
     bazarr = bazarrUid;
+    subtitles = subtitlesUid;
   };
 
   mkUsers = names: lib.genAttrs names (name: {
@@ -174,15 +177,18 @@ in
       mounts."/var/lib/lidarr".hostPath = "/var/lib/lidarr";
       mounts."/var/lib/bazarr".hostPath = "/var/lib/bazarr";
       mounts."/var/lib/private/prowlarr".hostPath = "/var/lib/private/prowlarr";
+      mounts."/var/lib/subtitle-sync".hostPath = "/var/lib/subtitle-sync";
+      mounts."/var/lib/subtitle-generate".hostPath = "/var/lib/subtitle-generate";
       # The library must be one mount: hardlinking a download into TV/Movies/
       # Music fails with EXDEV across separate bind mounts, even of one
       # filesystem, and the *arr apps would silently fall back to copying.
       mounts.${mediaDir}.hostPath = mediaDir;
       config = {
         imports = [
-          (mkServiceUsers [ "sonarr" "radarr" "lidarr" "bazarr" ])
+          (mkServiceUsers [ "sonarr" "radarr" "lidarr" "bazarr" "subtitles" ])
           (groupWritable [ "sonarr" "radarr" "lidarr" "bazarr" ])
           ./recyclarr.nix
+          ./subtitles
         ];
 
         # nspawn creates the /var/lib/private mount-point parent as 0755, but
@@ -223,6 +229,10 @@ in
       "/var/lib/lidarr"
       "/var/lib/bazarr"
       "/var/lib/private/prowlarr"
+      # Which subtitles were changed or generated, and the originals of the
+      # changed ones.
+      "/var/lib/subtitle-sync"
+      "/var/lib/subtitle-generate"
     ];
     exclude = [ "MediaCover" "logs" "log" "Sentry" "asp" "cache" ".cache" ];
     sqlite = [
@@ -233,6 +243,12 @@ in
       "/var/lib/private/prowlarr/prowlarr.db"
     ];
   };
+
+  # The container cannot start without the sources of its bind mounts.
+  systemd.tmpfiles.rules = [
+    "d /var/lib/subtitle-sync 0750 subtitles public_data -"
+    "d /var/lib/subtitle-generate 0750 subtitles public_data -"
+  ];
 
   services.jellyfin.enable = true;
   systemd.services.jellyfin-health-check = {

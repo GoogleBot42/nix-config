@@ -1,8 +1,9 @@
 """Generate English subtitles with Subgen for recent videos Bazarr found none for.
 
-usage: subtitle-generate [--dry-run] BAZARR_URL BAZARR_CONFIG SUBGEN_URL STATE_DIR WORK_DIR MIN_AGE_HOURS MAX_AGE_DAYS
+usage: subtitle-generate [--dry-run] WANTED_LIST SUBGEN_URL STATE_DIR WORK_DIR MIN_AGE_HOURS MAX_AGE_DAYS
 
-Bazarr's wanted list says which videos lack an English subtitle. Only a video
+WANTED_LIST is the file subtitle-wanted leaves: the videos Bazarr lacks an
+English subtitle for. This job has no network beyond Subgen. Only a video
 file that is older than MIN_AGE_HOURS (so the subtitle providers had their
 chance first) and younger than MAX_AGE_DAYS (so the backlog is left alone) is
 transcribed. A video is tried once.
@@ -20,7 +21,6 @@ import sys
 import time
 
 import requests
-import yaml
 
 MIN_CUES = 5
 MAX_ATTEMPTS = 3
@@ -31,33 +31,6 @@ ASR_TIMEOUT = 12 * 3600
 
 def log(message):
     print(message, flush=True)
-
-
-class Bazarr:
-    def __init__(self, url, config_path):
-        with open(config_path) as handle:
-            key = yaml.safe_load(handle)["auth"]["apikey"]
-        self.url = url.rstrip("/") + "/api/"
-        self.session = requests.Session()
-        self.session.headers["X-API-KEY"] = key
-
-    def get(self, path, **params):
-        response = self.session.get(self.url + path, params=params, timeout=120)
-        response.raise_for_status()
-        return response.json()["data"]
-
-    def wanted(self, kind, id_field, lookup, lookup_param):
-        """Videos missing a regular English subtitle, with their paths."""
-        ids = [
-            item[id_field]
-            for item in self.get(f"{kind}/wanted", length=-1)
-            if any(missing.get("code2") == "en" and not missing.get("forced")
-                   for missing in item.get("missing_subtitles") or [])
-        ]
-        items = []
-        for start in range(0, len(ids), 50):
-            items += self.get(lookup, **{lookup_param: ids[start:start + 50]})
-        return [item for item in items if item.get("path")]
 
 
 def audio_track(path):
@@ -183,9 +156,10 @@ def main():
     dry_run = arguments[:1] == ["--dry-run"]
     if dry_run:
         arguments = arguments[1:]
-    bazarr_url, config, subgen, state_dir, work_dir, min_age_hours, max_age_days = arguments
+    wanted_list, subgen, state_dir, work_dir, min_age_hours, max_age_days = arguments
     subgen = subgen.rstrip("/")
-    bazarr = Bazarr(bazarr_url, config)
+    with open(wanted_list) as handle:
+        wanted = json.load(handle)
 
     state_path = os.path.join(state_dir, "state.json")
     try:
@@ -201,23 +175,21 @@ def main():
     now = time.time()
     newest = now - float(min_age_hours) * 3600
     oldest = now - float(max_age_days) * 86400
-    wanted = bazarr.wanted("episodes", "sonarrEpisodeId", "episodes", "episodeid[]")
-    wanted += bazarr.wanted("movies", "radarrId", "movies", "radarrid[]")
     candidates = []
-    for item in wanted:
+    for path in wanted:
         try:
-            modified = os.stat(item["path"]).st_mtime
+            modified = os.stat(path).st_mtime
         except OSError:
             continue
-        entry = state.get(item["path"], {})
+        entry = state.get(path, {})
         done = entry.get("mtime") == modified and "result" in entry
-        if oldest <= modified <= newest and not done and not os.path.exists(generated_name(item["path"])):
-            candidates.append((modified, item))
-    candidates.sort(key=lambda candidate: candidate[0])
+        if oldest <= modified <= newest and not done and not os.path.exists(generated_name(path)):
+            candidates.append((modified, path))
+    candidates.sort()
     log(f"{len(wanted)} videos lack an English subtitle, {len(candidates)} of them are in the age window")
     if dry_run:
-        for _, item in candidates:
-            log(f"  would transcribe {item['path']}")
+        for _, path in candidates:
+            log(f"  would transcribe {path}")
         return
     if not candidates:
         return
@@ -225,8 +197,7 @@ def main():
     wait_for(subgen)
     wav = os.path.join(work_dir, "audio.wav")
     failures = 0
-    for modified, item in candidates:
-        path = item["path"]
+    for modified, path in candidates:
         log(path)
         try:
             started = time.time()

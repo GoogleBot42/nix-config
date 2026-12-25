@@ -6,7 +6,6 @@
     ./frigate.nix
     ./home-automation.nix
     ./media.nix
-    ./subtitles
   ];
 
   networking.hostName = "s0";
