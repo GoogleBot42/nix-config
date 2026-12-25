@@ -30,11 +30,21 @@ let
     config.age.identityPaths = lib.mkForce [ "${stubAge}/identity" ];
   };
 
-  guest = { lib, ... }: {
+  guest = { config, lib, ... }: {
     # An early console is a fixed address on the machine's own board; writing
     # to it on the guest's stops the kernel before its first message.
     options.boot.kernelParams = lib.mkOption {
       apply = lib.filter (param: !lib.hasPrefix "earlycon=" param);
+    };
+
+    # A workspace is a second system the guest would have to bring up on its
+    # empty scratch disk; an Incus one unpacks a multi-gigabyte image first,
+    # which outlasts the boot timeout. Workspaces stay defined; they are only
+    # left out of the boot.
+    options.sandboxed-workspace.workspaces = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule {
+        config.autoStart = lib.mkForce false;
+      });
     };
 
     config = {
@@ -64,6 +74,13 @@ let
       # machine spends minutes of the boot waiting for a network.
       systemd.network.wait-online.enable = lib.mkForce false;
       systemd.services.NetworkManager-wait-online.enable = lib.mkForce false;
+
+      # pgs waits before starting for the address it serves SSH on, which is
+      # the machine's Tailscale one and never comes up here; the wait holds
+      # up the boot until the unit's start timeout.
+      systemd.services.pgs = lib.mkIf config.services.pgs.enable {
+        serviceConfig.TimeoutStartSec = lib.mkForce 30;
+      };
     };
   };
 in
