@@ -53,10 +53,29 @@ in
         lib.concatMapStrings (ns: "nameserver ${ns}\n") cfg.nameservers;
       contents."/etc/ssl/certs/ca-certificates.crt".source = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
 
+      # Removing tailscale0 and its routes sends netlink events to networkd's
+      # activation sockets. Upstream stops only the service for the root
+      # switch, so an event that lands once it is down starts it again; stage 2
+      # then inherits a running unit whose process the switch has killed, and
+      # everything bound to systemd-networkd.service fails. A socket with a
+      # pending stop job activates nothing.
+      sockets = lib.genAttrs [
+        "systemd-networkd"
+        "systemd-networkd-varlink"
+        "systemd-networkd-varlink-metrics"
+        "systemd-networkd-resolve-hook"
+      ]
+        (_: {
+          before = [ "initrd-switch-root.target" ];
+          conflicts = [ "initrd-switch-root.target" ];
+        });
+
       services.tailscaled = {
         description = "Tailscale node of the initrd";
         wantedBy = [ "initrd.target" ];
-        after = [ "network.target" ];
+        # Ordered after networkd itself so it is stopped first: the two share
+        # no unit that is part of the root switch.
+        after = [ "network.target" "systemd-networkd.service" ];
         wants = [ "network.target" ];
 
         # Stop before the root switch so the TUN device and policy routes

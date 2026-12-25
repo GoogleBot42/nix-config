@@ -101,6 +101,16 @@ pkgs.testers.runNixOSTest {
     target.wait_for_unit("multi-user.target")
     target.fail("ip link show tailscale0")
     target.fail("systemctl is-failed tailscaled.service")
+
+    # Taking the node down must not wake the initrd's networkd through its
+    # sockets: stage 2 would inherit the unit as running with no process.
+    teardown = target.succeed(
+        "journalctl -b -o cat _PID=1 | sed -n '/^Stopping Network Management/,/^Switching root/p'"
+    )
+    print(teardown)
+    assert "Stopped Network Management" in teardown, "the initrd never stopped networkd"
+    assert "Starting Network Management" not in teardown, "networkd came back before the root switch"
+    assert "Closed Network Management Netlink Socket" in teardown, "networkd's netlink socket outlived the initrd"
     workstation.fail(f"tailscale ping --c 1 --timeout 5s {address}")
   '';
 }
