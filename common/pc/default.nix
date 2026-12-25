@@ -21,6 +21,7 @@ in
     ./virtualisation.nix
     ./steam-tv
     ./autosleep
+    ./siri-remote
   ];
 
   options.de = {
