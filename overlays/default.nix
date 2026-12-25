@@ -104,6 +104,10 @@ final: prev:
 
   pgs = prev.callPackage ../pkgs/pgs { };
 
+  # Subtitle generation and synchronisation for the media library.
+  subgen = final.callPackage ../pkgs/subgen { };
+  lapse = final.callPackage ../pkgs/lapse { };
+
   # ML-DSA-44/Ed25519 keys in the SSH agent integration: parsing so such a
   # key can be handed to ssh-agent, and generating one in the entry editor.
   # Upstream keepassxreboot/keepassxc#13522 at da6d9d1, milestone 2.8.1; drop
