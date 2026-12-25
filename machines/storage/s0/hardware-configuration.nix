@@ -69,10 +69,16 @@
         device = "/dev/disk/by-uuid/${uuid}";
         crypttabExtraOpts = [ "nofail" "x-systemd.device-timeout=10min" ];
       };
+      # bcachefs discards every bucket it frees, and dm-crypt drops those
+      # unless told to pass them on. Without them the QLC drives see every
+      # block as in use, keep almost no SLC write cache and fall to roughly
+      # 95 MB/s under sustained writes. Passing discards on reveals which
+      # blocks are unused to someone holding the bare drive.
+      ssdMember = uuid: member uuid // { allowDiscards = true; };
     in
     {
-      "enc-nvme-a" = member "3b8e47ca-a6b9-49e0-94ea-62a9493e8d18";
-      "enc-nvme-b" = member "f3fc4503-7035-441c-80fc-c8287b39e92f";
+      "enc-nvme-a" = ssdMember "3b8e47ca-a6b9-49e0-94ea-62a9493e8d18";
+      "enc-nvme-b" = ssdMember "f3fc4503-7035-441c-80fc-c8287b39e92f";
       # The hdd tier: whole-disk LUKS2 on WD160EDGZ 2BJJ97DN, 2PGSVB9T and
       # 2BJ9K30N (ata3/4/5). 3JH0HT6G stays out as the spare and port ata6
       # stays empty: its link reset several times a day.
