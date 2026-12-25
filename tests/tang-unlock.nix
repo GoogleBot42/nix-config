@@ -2,11 +2,24 @@
 # machine sitting in its initrd asks two gates to unwrap a clevis secret that
 # needs both. A gate must refuse while the machine's own node answers on the
 # tailnet, serve once it does not, refuse every node it has no pinned address
-# for, and report each request; one gate alone must not be enough. No disk is
-# involved: the secret stands in for a LUKS passphrase.
+# for, and report each request; one gate alone must not be enough. A machine
+# that only answers through the DERP relay is up like any other, so the
+# tailnet has a working relay (which needs TLS). No disk is involved: the
+# secret stands in for a LUKS passphrase.
 { pkgs }:
 let
   headscalePort = 8080;
+  control = "https://gate";
+  tlsCert = pkgs.runCommand "tang-unlock-test-cert" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+    mkdir -p $out
+    openssl req -x509 -newkey rsa:2048 -sha256 -days 365 -nodes \
+      -out $out/cert.pem -keyout $out/key.pem \
+      -subj '/CN=gate' -addext 'subjectAltName=DNS:gate'
+  '';
+  member = {
+    services.tailscale.enable = true;
+    security.pki.certificateFiles = [ "${tlsCert}/cert.pem" ];
+  };
   # headscale hands addresses out in the order nodes enrol.
   addresses = {
     gate = "100.64.0.1";
@@ -18,10 +31,9 @@ let
   notifyLog = "/var/lib/ntfy-spool/log";
 
   tangGate = listenAddress: { pkgs, ... }: {
-    imports = [ ../common/boot/tang-server.nix ];
+    imports = [ ../common/boot/tang-server.nix member ];
 
     networking.firewall.trustedInterfaces = [ "tailscale0" ];
-    services.tailscale.enable = true;
     environment.systemPackages = [ pkgs.clevis pkgs.curl ];
 
     services.tang-gate = {
@@ -50,7 +62,7 @@ pkgs.testers.runNixOSTest {
         address = "0.0.0.0";
         port = headscalePort;
         settings = {
-          server_url = "http://gate:${toString headscalePort}";
+          server_url = control;
           ip_prefixes = [ "100.64.0.0/10" ];
           derp.server = {
             enabled = true;
@@ -64,22 +76,37 @@ pkgs.testers.runNixOSTest {
           };
         };
       };
-      networking.firewall.allowedTCPPorts = [ headscalePort ];
+      services.nginx = {
+        enable = true;
+        virtualHosts.gate = {
+          addSSL = true;
+          sslCertificate = "${tlsCert}/cert.pem";
+          sslCertificateKey = "${tlsCert}/key.pem";
+          locations."/" = {
+            proxyPass = "http://127.0.0.1:${toString headscalePort}";
+            proxyWebsockets = true;
+          };
+        };
+      };
+      networking.firewall.allowedTCPPorts = [ 443 ];
       networking.firewall.allowedUDPPorts = [ 3478 ];
       environment.systemPackages = [ pkgs.headscale ];
     };
 
     # The machine's own node, as it is once the machine has booted.
-    machine = { services.tailscale.enable = true; };
+    machine = { pkgs, ... }: {
+      imports = [ member ];
+      environment.systemPackages = [ pkgs.iptables ];
+    };
 
     # Some other tailnet node the gate has no pin for.
     stranger = { pkgs, ... }: {
-      services.tailscale.enable = true;
+      imports = [ member ];
       environment.systemPackages = [ pkgs.curl ];
     };
 
     # The same machine waiting in its initrd.
-    target = { lib, pkgs, ... }: {
+    target = { config, lib, pkgs, ... }: {
       imports = [
         ../common/boot/initrd-tailscale.nix
         ../common/boot/clevis-unlock.nix
@@ -87,6 +114,10 @@ pkgs.testers.runNixOSTest {
 
       testing.initrdBackdoor = true;
       boot.initrd.tailscale.stateFile = "${pkgs.writeText "empty-tailscaled-state" "{}"}";
+      boot.initrd.systemd.contents = {
+        "/etc/ssl/certs/ca-certificates.crt".source = lib.mkForce "${tlsCert}/cert.pem";
+        "/etc/hosts".source = config.environment.etc.hosts.source;
+      };
       tangUnlock = {
         enable = true;
         gates = [ "http://${addresses.gate}:7500" "http://${addresses.gate2}:7500" ];
@@ -95,7 +126,7 @@ pkgs.testers.runNixOSTest {
   };
 
   testScript = { nodes, ... }: ''
-    control = "http://${nodes.gate.networking.primaryIPAddress}:${toString headscalePort}"
+    control = "${control}"
     gate_url = "http://${addresses.gate}:7500"
     gate2_url = "http://${addresses.gate2}:7500"
 
@@ -111,6 +142,7 @@ pkgs.testers.runNixOSTest {
     start_all()
     gate.wait_for_unit("headscale.service")
     gate.wait_for_open_port(${toString headscalePort})
+    gate.wait_for_open_port(443)
     gate.succeed("headscale users create test")
     key = gate.succeed("headscale preauthkeys -u 1 create --reusable").strip()
     initrd_key = gate.succeed("headscale preauthkeys -u 1 create --reusable --tags tag:initrd").strip()
@@ -154,6 +186,31 @@ pkgs.testers.runNixOSTest {
         log = notifications()
         assert "REFUSED the initrd of machine" in log and "machine answers on the tailnet" in log, log
 
+    with subtest("refused while the machine answers only through the relay"):
+        for firewall in ("iptables", "ip6tables"):
+            machine.succeed(
+                f"{firewall} -I INPUT -p udp ! -i lo -j DROP",
+                f"{firewall} -I OUTPUT -p udp ! -o lo -j DROP",
+            )
+        for server in (gate, gate2):
+            server.wait_until_succeeds(
+                "tailscale ping --until-direct=false --c 1 ${addresses.machine} | grep 'via DERP'"
+            )
+            before = notifications(server).count("machine answers on the tailnet")
+            code = target.succeed(
+                f"curl -s -o /dev/null -w '%{{http_code}}' -X POST http://{server.succeed('tailscale ip -4').strip()}:7500/rec/abc"
+            ).strip()
+            assert code == "403", code
+            assert notifications(server).count("machine answers on the tailnet") == before + 1, notifications(server)
+            # The relay is still the only path, so the refusal was for a relayed pong.
+            server.succeed("tailscale ping --until-direct=false --c 1 ${addresses.machine} | grep 'via DERP'")
+        target.fail("clevis decrypt < /tmp/secret.jwe")
+        for firewall in ("iptables", "ip6tables"):
+            machine.succeed(
+                f"{firewall} -D INPUT -p udp ! -i lo -j DROP",
+                f"{firewall} -D OUTPUT -p udp ! -o lo -j DROP",
+            )
+
     with subtest("a node without a pin is refused, whatever it calls itself"):
         stranger.succeed("tailscale set --hostname=machine-initrd")
         code = stranger.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -X POST {gate_url}/rec/abc").strip()
@@ -165,7 +222,7 @@ pkgs.testers.runNixOSTest {
     with subtest("served once the machine is off the tailnet"):
         machine.succeed("systemctl stop tailscaled.service")
         for server in (gate, gate2):
-            server.wait_until_fails("tailscale ping --c 1 --timeout 3s ${addresses.machine}")
+            server.wait_until_fails("tailscale ping --until-direct=false --c 1 --timeout 3s ${addresses.machine}")
         secret = target.succeed("clevis decrypt < /tmp/secret.jwe")
         assert secret == "hunter2", secret
         for server in (gate, gate2):

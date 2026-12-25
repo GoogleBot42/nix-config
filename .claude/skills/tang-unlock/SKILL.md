@@ -27,9 +27,10 @@ Test: `nix build --no-link -L .#checks.x86_64-linux.tang-unlock`.
    node picks its own name, the control plane assigns its address. The gate
    then requires the node to still carry `tag:initrd`, requires the
    machine's own node to be a peer it knows, and **refuses if that node
-   answers a `tailscale ping`**: an initrd asking to unlock a machine that is
-   up is a clone or a replay. Anything the gate cannot establish is a
-   refusal. Every `/rec` produces an ntfy message on topic `luks-unlock`,
+   answers a `tailscale ping`**, directly or through a relay: an initrd
+   asking to unlock a machine that is up is a clone or a replay. It serves
+   only after three pings in a row time out (about 15 s per gate, per
+   volume). Anything the gate cannot establish is a refusal. Every `/rec` produces an ntfy message on topic `luks-unlock`,
    served or refused.
 5. If anything fails, `systemd-cryptsetup` falls back to its passphrase
    prompt, answered with `unlock_<host>` or at the console as before.
@@ -132,8 +133,10 @@ Topic `luks-unlock`, from the tang server that was asked:
   - `not tagged tag:initrd`, `the tailnet does not know this address`: the
     pinned address no longer belongs to the node that was enrolled.
   - `cannot tell whether <host> is up`: the tang server's own tailscaled is
-    not running or does not list the machine; fix that, the gate will not
-    guess.
+    not running or does not list the machine, or `tailscale ping` printed
+    something other than pongs or three timeouts (run
+    `tailscale ping --until-direct=false -c 3 --timeout 5s <address>` on
+    the tang server to see it); fix that, the gate will not guess.
   - `<host> is this machine, which is up`.
 
 The initrd retries nothing; unlock with `unlock_<host>` and the next boot is

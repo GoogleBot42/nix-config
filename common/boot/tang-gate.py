@@ -10,9 +10,11 @@ unlike its name, so they are the only identity the gate goes by.
 GET /adv[/<kid>] is forwarded unchecked: advertisements are public key
 material and the initrd probes them to learn that a gate is reachable.
 POST /rec/<kid> is served only to a pinned initrd node, still tagged
-tag:initrd, whose machine is a known peer that does not answer a tailscale
-ping. Every such request is reported to ntfy. Nothing else is answered, and
-anything the gate cannot establish is a refusal.
+tag:initrd, whose machine is a known peer that stays silent to every
+tailscale ping. A pong counts however it arrives: a machine reached through
+a relay is as much up as one reached directly. Every such request is
+reported to ntfy. Nothing else is answered, and anything the gate cannot
+establish is a refusal.
 """
 import http.server
 import json
@@ -28,6 +30,8 @@ with open(NODES_JSON) as nodes_file:
     NODES = json.load(nodes_file)
 ME = socket.gethostname()
 TANG_PATH = re.compile(r"^/(adv|rec)(/[A-Za-z0-9_-]+)?$")
+PINGS = 3
+PING_TIMED_OUT = re.compile(r'^ping "[0-9a-fA-F.:]+" timed out$')
 
 
 def tailscale(*args):
@@ -50,8 +54,22 @@ def known_peer(address):
     return any(address in (peer.get("TailscaleIPs") or []) for peer in (status.get("Peer") or {}).values())
 
 
-def answers(address):
-    return tailscale("ping", "-c", "1", "--timeout", "5s", address).returncode == 0
+def liveness(address):
+    """"up", "down" or "unknown" for the machine at address.
+
+    The exit status of tailscale ping cannot tell silence from a pong that
+    came through a relay or from an error, so the verdict is read from what
+    it prints. "down" is exactly PINGS timeouts and the final "no reply";
+    whatever is not recognised is "unknown".
+    """
+    result = tailscale("ping", "--until-direct=false", "-c", str(PINGS), "--timeout", "5s", address)
+    lines = result.stdout.splitlines()
+    if any(line.startswith("pong from ") for line in lines):
+        return "up"
+    silent = len(lines) == PINGS and all(PING_TIMED_OUT.match(line) for line in lines)
+    if result.returncode != 0 and silent and result.stderr.strip() == "no reply":
+        return "down"
+    return "unknown"
 
 
 def decide(ip):
@@ -72,8 +90,11 @@ def decide(ip):
         return False, who, f"{host} is this machine, which is up"
     if not known_peer(address):
         return False, who, f"cannot tell whether {host} is up: it is not a known peer here"
-    if answers(address):
+    state = liveness(address)
+    if state == "up":
         return False, who, f"{host} answers on the tailnet"
+    if state != "down":
+        return False, who, f"cannot tell whether {host} is up: its ping gave no clear answer"
     return True, who, f"{host} does not answer on the tailnet"
 
 
