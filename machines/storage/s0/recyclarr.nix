@@ -17,6 +17,10 @@
 #   still outweighs the codec, so an unknown group's re-encode never beats a
 #   trusted group's release.
 # - AV1 releases are not blocked.
+# - Upgrades are off: the profiles rank what gets grabbed for something
+#   missing, and never replace a file already in the library. With upgrades
+#   on, a compact file from an unranked group is swapped for a larger one
+#   from a ranked group.
 #
 # Recyclarr only creates and updates the profiles named here. Which profile a
 # series or movie uses is chosen in the apps.
@@ -58,6 +62,7 @@ let
     (trash_id: {
       inherit trash_id;
       reset_unmatched_scores.enabled = true;
+      upgrade.allowed = false;
     } // extra)
     (builtins.attrValues profiles);
   mkProfiles = mkProfilesWith { };
