@@ -30,6 +30,7 @@
 
   # disks
   remoteLuksUnlock.enable = true;
+  tangUnlock.enable = true;
   boot.initrd.luks.devices."enc-pv" = {
     device = "/dev/disk/by-uuid/2e4a6960-a6b1-40ee-9c2c-2766eb718d52";
     allowDiscards = true;

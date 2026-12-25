@@ -32,6 +32,7 @@
   # so there are deliberately no boot.initrd.luks.devices / fileSystems /
   # swapDevices entries here.
   remoteLuksUnlock.enable = true;
+  tangUnlock.enable = true;
 
   networking.usePredictableInterfaceNames = true;
 

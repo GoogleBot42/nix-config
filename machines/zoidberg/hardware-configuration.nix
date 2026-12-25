@@ -17,13 +17,10 @@
   boot.extraModulePackages = [ ];
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
-  # luks unlock with clevis
-  boot.initrd.clevis = {
-    enable = true;
-    devices."enc-pv".secretFile = "/secret/decrypt.jwe";
-  };
-
-  # The passphrase over ssh, for a boot the TPM does not unlock.
+  # Unlocked by two of the tang servers; the passphrase over ssh is for a
+  # boot they do not unlock. No TPM share: a share the machine holds itself
+  # would count as one of the two.
+  tangUnlock.enable = true;
   remoteLuksUnlock = {
     enable = true;
     kernelModules = [ "igc" ];

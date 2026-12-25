@@ -59,6 +59,7 @@ let
       # There is no encrypted disk to unlock, and the unlock paths read key
       # files that exist only on the machine.
       remoteLuksUnlock.enable = lib.mkForce false;
+      tangUnlock.enable = lib.mkForce false;
       boot.initrd.clevis.enable = lib.mkForce false;
 
       # The harness replaces the machine's filesystems with its own, so there

@@ -62,6 +62,7 @@
   # inherit that, so each container gets its own bounded device timeout and
   # is non-fatal. A member that merely spins up slowly is still waited for.
   remoteLuksUnlock.enable = true;
+  tangUnlock.enable = true;
   boot.initrd.luks.devices =
     let
       member = uuid: {
