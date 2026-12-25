@@ -263,6 +263,9 @@ let
   # defaulting to the router's own address.
   mkDhcpSuppressedOption = tag: option:
     "tag:${tag},option:${option}";
+  # The same on every network.
+  mkDhcpSuppressedOptionEverywhere = option:
+    "option:${option}";
   # One dhcp-host line per address: a line holds a single IPv4 address (a
   # further one silently replaces it), and with one line per subnet dnsmasq
   # picks the one matching the interface the host asks on. All MACs in each
@@ -738,6 +741,13 @@ in
         isolatedVlans;
 
       dhcp-option = [
+        # `domain` above names the DNS zone, and dnsmasq would also hand it to
+        # every DHCP client, which then uses it as a search domain. On a
+        # tailnet machine a bare fleet name would expand to both
+        # <host>.<tailnet> and <host>.${lanDomain}, whichever answers first, and
+        # the LAN address has no sshd behind it. LAN names are always written
+        # out as <host>.${lanDomain}.
+        (mkDhcpSuppressedOptionEverywhere "domain-name")
         (mkDhcpOption "main" "router" main.router)
         (mkDhcpOption "main" "dns-server" main.router)
         (mkDhcpOption "iot" "router" "192.168.8.1")
