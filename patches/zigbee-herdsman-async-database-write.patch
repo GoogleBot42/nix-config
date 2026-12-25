@@ -1,0 +1,82 @@
+--- a/dist/controller/database.js
++++ b/dist/controller/database.js
+@@ -79,29 +79,46 @@
+         this.maxId += 1;
+         return this.maxId;
+     }
++    pending;
++    flushing;
++    // The file is synced before it replaces the database (https://github.com/Koenkk/zigbee2mqtt/issues/11759).
++    // A sync can take minutes on a loaded filesystem, and the adapter gives up on a host that stays
++    // silent that long, so the write runs off the event loop; drain() waits for it.
+     write() {
+         logger_1.logger.debug(`Writing database to '${this.path}'`, NS);
+         let lines = "";
+         for (const entry of this.entries.values()) {
+             lines += `${JSON.stringify(entry)}\n`;
+         }
++        this.pending = lines.slice(0, -1); // remove last newline, no effect if empty string
++        if (!this.flushing) {
++            this.flushing = this.flush()
++                .catch((error) => logger_1.logger.error(`Failed to write database to '${this.path}': ${error}`, NS))
++                .finally(() => {
++                this.flushing = undefined;
++            });
++        }
++    }
++    async flush() {
+         const tmpPath = `${this.path}.tmp`;
+-        try {
+-            // If there already exsits a database.db.tmp, rename it to database.db.tmp.<now>
+-            const dateTmpPath = `${tmpPath}.${new Date().toISOString().replaceAll(":", "-")}`;
+-            node_fs_1.default.renameSync(tmpPath, dateTmpPath);
+-            // If we got this far, we succeeded! Warn the user about this
+-            logger_1.logger.warning(`Found '${tmpPath}' when writing database, indicating past write failure; renamed it to '${dateTmpPath}'`, NS);
++        while (this.pending !== undefined) {
++            const data = this.pending;
++            this.pending = undefined;
++            const handle = await node_fs_1.default.promises.open(tmpPath, "w");
++            try {
++                await handle.writeFile(data);
++                await handle.sync();
++            }
++            finally {
++                await handle.close();
++            }
++            await node_fs_1.default.promises.rename(tmpPath, this.path);
+         }
+-        catch {
+-            // Nothing to catch; if the renameSync fails, we ignore that exception
++    }
++    async drain() {
++        while (this.flushing) {
++            await this.flushing;
+         }
+-        const fd = node_fs_1.default.openSync(tmpPath, "w");
+-        node_fs_1.default.writeFileSync(fd, lines.slice(0, -1)); // remove last newline, no effect if empty string
+-        // Ensure file is on disk https://github.com/Koenkk/zigbee2mqtt/issues/11759
+-        node_fs_1.default.fsyncSync(fd);
+-        node_fs_1.default.closeSync(fd);
+-        node_fs_1.default.renameSync(tmpPath, this.path);
+     }
+     clear() {
+         logger_1.logger.debug(`Clearing database '${this.path}'...`, NS);
+--- a/dist/controller/controller.js
++++ b/dist/controller/controller.js
+@@ -317,6 +317,7 @@
+         clearInterval(this.databaseSaveTimer);
+         if (this.adapterDisconnected) {
+             this.databaseSave();
++            await this.database.drain();
+         }
+         else {
+             try {
+@@ -331,7 +332,7 @@
+             catch (error) {
+                 logger_1.logger.error(`Failed to disable join on stop: ${error}`, NS);
+             }
+-            await this.backup(); // always calls databaseSave()
++            await this.backup().finally(() => this.database.drain()); // always calls databaseSave()
+             await this.adapter.stop();
+             this.adapterDisconnected = true;
+         }

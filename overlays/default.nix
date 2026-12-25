@@ -130,6 +130,21 @@ final: prev:
     agenix = inputs.agenix.packages.${prev.stdenv.hostPlatform.system}.agenix;
   };
 
+  # zigbee-herdsman saves database.db with fsync on the event loop. While the
+  # filesystem is slow to flush, the process stops answering the coordinator,
+  # which then resets with ERROR_EXCEEDED_MAXIMUM_ACK_TIMEOUT_COUNT and
+  # Zigbee2MQTT exits. The patch moves the save off the event loop and makes
+  # shutdown wait for it. herdsman arrives prebuilt from npm, so the patch
+  # applies to the installed JavaScript; it fails the build when a herdsman
+  # update changes that code, which is the moment to check upstream again.
+  zigbee2mqtt = prev.zigbee2mqtt.overrideAttrs (old: {
+    postInstall = (old.postInstall or "") + ''
+      herdsman=("$out"/lib/node_modules/zigbee2mqtt/node_modules/.pnpm/zigbee-herdsman@*/node_modules/zigbee-herdsman)
+      [ "''${#herdsman[@]}" = 1 ]
+      patch -p1 -d "''${herdsman[0]}" < ${../patches/zigbee-herdsman-async-database-write.patch}
+    '';
+  });
+
   # Hindsight agent-memory server and web control plane, source-built by hindsight-nix.
   hindsight-api = inputs.hindsight-nix.packages.${prev.stdenv.hostPlatform.system}.hindsight-api;
   hindsight-control-plane = inputs.hindsight-nix.packages.${prev.stdenv.hostPlatform.system}.hindsight-control-plane;
