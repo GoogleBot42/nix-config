@@ -7,8 +7,11 @@
 # - No remux qualities in any profile.
 # - Size limits (MB per minute of runtime) reject releases far larger than
 #   their resolution needs, and the minimums sit low enough to admit compact
-#   HEVC encodes. The limits belong to the instance, so they apply
-#   to every profile, including ones recyclarr does not manage.
+#   HEVC encodes. Radarr keeps one set of limits for the whole instance, so
+#   they apply to every profile there. Sonarr keeps them on each quality
+#   profile, and recyclarr sets them only on the profiles it manages; they
+#   are given per profile because the guide's own sizes for a profile take
+#   precedence over instance-level ones.
 # - HEVC is allowed at 720p/1080p and preferred over H.264 from an equally
 #   ranked release group; the guide blocks it there. A release group's tier
 #   still outweighs the codec, so an unknown group's re-encode never beats a
@@ -51,12 +54,27 @@ let
     uhd = "dfa5eaae7894077ad6449169b6eb03e0"; # WEB-2160p (Alternative)
   };
 
-  mkProfiles = profiles: map
+  mkProfilesWith = extra: profiles: map
     (trash_id: {
       inherit trash_id;
       reset_unmatched_scores.enabled = true;
-    })
+    } // extra)
     (builtins.attrValues profiles);
+  mkProfiles = mkProfilesWith { };
+
+  sonarrSizes = {
+    type = "series";
+    qualities =
+      [ (size "HDTV-720p" 5 20 45) ]
+      ++ web "720p" 5 20 45
+      ++ [
+        (size "Bluray-720p" 5 30 60)
+        (size "HDTV-1080p" 7 30 80)
+      ]
+      ++ web "1080p" 7 30 80
+      ++ [ (size "Bluray-1080p" 7 45 100) ]
+      ++ web "2160p" 20 100 190;
+  };
 in
 {
   services.recyclarr = {
@@ -98,21 +116,7 @@ in
         base_url = "http://localhost:8989";
         api_key._secret = "${apiKeyDir}/sonarr";
 
-        quality_definition = {
-          type = "series";
-          qualities =
-            [ (size "HDTV-720p" 5 20 45) ]
-            ++ web "720p" 5 20 45
-            ++ [
-              (size "Bluray-720p" 5 30 60)
-              (size "HDTV-1080p" 7 30 80)
-            ]
-            ++ web "1080p" 7 30 80
-            ++ [ (size "Bluray-1080p" 7 45 100) ]
-            ++ web "2160p" 20 100 190;
-        };
-
-        quality_profiles = mkProfiles sonarrProfiles;
+        quality_profiles = mkProfilesWith { quality_definition = sonarrSizes; } sonarrProfiles;
 
         custom_format_groups = {
           # [Optional] Golden Rule HD: blocks HEVC below 2160p.
