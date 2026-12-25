@@ -7,7 +7,9 @@
 #   certain. Each file is checked once, so the first run covers the whole
 #   library and later runs only what Bazarr has fetched since.
 # - subtitle-generate transcribes recent videos that Bazarr found no English
-#   subtitle for, with Subgen (whisper.cpp), and uploads the result to Bazarr.
+#   subtitle for, with Subgen (whisper.cpp), into "<video>.subgen.en.srt".
+#   Bazarr does not count a file with that name, so it keeps looking and the
+#   generated file goes away once a provider subtitle arrives.
 #   It is deliberately not Bazarr's Whisper provider: that would be searched
 #   for every video on the wanted list, and transcription runs at about three
 #   times real time on this CPU. The age window keeps it to new arrivals.
@@ -23,7 +25,7 @@ let
   subgenPort = 9000;
 
   # A video is left to Bazarr's subtitle providers for this long first.
-  minAgeHours = 48;
+  minAgeHours = 24;
   # Older videos are never transcribed.
   maxAgeDays = 30;
 
@@ -53,6 +55,14 @@ let
     }
     (builtins.readFile ./subtitle-generate.py);
 
+  # Subtitles written into the library must stay writable by Bazarr and Samba
+  # (see the permission model in media.nix).
+  libraryWriter = {
+    User = "subtitles";
+    Group = "public_data";
+    UMask = "0002";
+  };
+
   # Both jobs are background work on a machine that serves video.
   lowPriority = {
     Nice = 15;
@@ -67,23 +77,22 @@ in
     unitConfig.RequiresMountsFor = [ mediaDir ];
     path = [ pkgs.lapse ];
     environment.LAPSE_CACHE = "/var/cache/subtitle-sync";
-    serviceConfig = lowPriority // {
+    serviceConfig = lowPriority // libraryWriter // {
       Type = "oneshot";
       ExecStart = "${subtitleSync}/bin/subtitle-sync /var/lib/subtitle-sync ${toString syncThreads} ${lib.escapeShellArgs libraries}";
-      # Rewritten subtitles must stay writable by Bazarr and Samba (see the
-      # permission model in media.nix).
-      User = "subtitle-sync";
-      Group = "public_data";
-      UMask = "0002";
       StateDirectory = "subtitle-sync";
       CacheDirectory = "subtitle-sync";
     };
   };
 
-  users.users.subtitle-sync = {
+  users.users.subtitles = {
     isSystemUser = true;
     group = "public_data";
   };
+
+  # Which subtitles were changed or generated, and the originals of the
+  # changed ones.
+  backup.group."servarr".paths = [ "/var/lib/subtitle-sync" "/var/lib/subtitle-generate" ];
 
   # Runs only while subtitle-generate needs it.
   systemd.services.subgen = {
@@ -120,7 +129,7 @@ in
     after = [ "subgen.service" "container@servarr.service" ];
     unitConfig.RequiresMountsFor = [ mediaDir ];
     path = [ pkgs.ffmpeg ];
-    serviceConfig = lowPriority // {
+    serviceConfig = lowPriority // libraryWriter // {
       Type = "oneshot";
       ExecStart = lib.concatStringsSep " " [
         "${subtitleGenerate}/bin/subtitle-generate"
@@ -134,8 +143,6 @@ in
       ];
       # Bazarr's API key lives in its own configuration file.
       LoadCredential = "bazarr-config:/var/lib/bazarr/config/config.yaml";
-      DynamicUser = true;
-      SupplementaryGroups = [ "public_data" ];
       StateDirectory = "subtitle-generate";
       CacheDirectory = "subtitle-generate";
     };

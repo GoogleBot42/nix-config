@@ -5,10 +5,14 @@ usage: subtitle-generate [--dry-run] BAZARR_URL BAZARR_CONFIG SUBGEN_URL STATE_D
 Bazarr's wanted list says which videos lack an English subtitle. Only a video
 file that is older than MIN_AGE_HOURS (so the subtitle providers had their
 chance first) and younger than MAX_AGE_DAYS (so the backlog is left alone) is
-transcribed. The result is uploaded to Bazarr, which names and stores it like
-any other subtitle. A video is tried once.
+transcribed. A video is tried once.
+
+The result is written next to the video as "<video name>.subgen.en.srt". Bazarr
+ignores a subtitle with an extra word in its name, so the video stays on its
+wanted list and a provider subtitle is still fetched if one turns up; the
+generated file is deleted once that happens. Jellyfin shows it as English with
+the title "subgen".
 """
-import hashlib
 import json
 import os
 import subprocess
@@ -20,6 +24,7 @@ import yaml
 
 MIN_CUES = 5
 MAX_ATTEMPTS = 3
+SUBTITLE_EXTENSIONS = (".srt", ".ass", ".ssa", ".vtt")
 # One request covers a whole film on the CPU.
 ASR_TIMEOUT = 12 * 3600
 
@@ -53,19 +58,6 @@ class Bazarr:
         for start in range(0, len(ids), 50):
             items += self.get(lookup, **{lookup_param: ids[start:start + 50]})
         return [item for item in items if item.get("path")]
-
-    def upload(self, item, srt):
-        if "sonarrEpisodeId" in item:
-            path = "episodes/subtitles"
-            params = {"seriesid": item["sonarrSeriesId"], "episodeid": item["sonarrEpisodeId"]}
-        else:
-            path = "movies/subtitles"
-            params = {"radarrid": item["radarrId"]}
-        params.update(language="en", forced="false", hi="false")
-        response = self.session.post(
-            self.url + path, params=params, timeout=120,
-            files={"file": ("subgen.srt", srt.encode(), "application/x-subrip")})
-        response.raise_for_status()
 
 
 def audio_track(path):
@@ -129,6 +121,47 @@ def transcribe(subgen, path, wav):
     return srt, None
 
 
+def generated_name(video):
+    return os.path.splitext(video)[0] + ".subgen.en.srt"
+
+
+def has_real_subtitle(video):
+    """Whether an English subtitle other than the generated one sits next to the video."""
+    directory, name = os.path.split(video)
+    stem = os.path.splitext(name)[0].lower()
+    for other in os.listdir(directory):
+        root, extension = os.path.splitext(other.lower())
+        if extension not in SUBTITLE_EXTENSIONS or not root.startswith(stem):
+            continue
+        tags = root[len(stem):].split(".")
+        if "subgen" not in tags and (root == stem or "en" in tags or "eng" in tags):
+            return True
+    return False
+
+
+def remove_superseded(state):
+    """Delete generated subtitles whose video is gone or has a real subtitle now."""
+    for video, entry in list(state.items()):
+        if entry.get("result") != "written":
+            continue
+        generated = generated_name(video)
+        if not os.path.exists(video):
+            reason = "its video is gone"
+        elif not os.path.exists(generated):
+            reason = None
+        elif has_real_subtitle(video):
+            reason = "a provider subtitle arrived"
+        else:
+            continue
+        if reason and os.path.exists(generated):
+            os.remove(generated)
+            log(f"removed {generated}: {reason}")
+        if os.path.exists(video):
+            entry["result"] = "superseded"
+        else:
+            del state[video]
+
+
 def wait_for(subgen):
     for _ in range(60):
         try:
@@ -161,6 +194,10 @@ def main():
     except FileNotFoundError:
         state = {}
 
+    if not dry_run:
+        remove_superseded(state)
+        save(state_path, state)
+
     now = time.time()
     newest = now - float(min_age_hours) * 3600
     oldest = now - float(max_age_days) * 86400
@@ -174,7 +211,7 @@ def main():
             continue
         entry = state.get(item["path"], {})
         done = entry.get("mtime") == modified and "result" in entry
-        if oldest <= modified <= newest and not done:
+        if oldest <= modified <= newest and not done and not os.path.exists(generated_name(item["path"])):
             candidates.append((modified, item))
     candidates.sort(key=lambda candidate: candidate[0])
     log(f"{len(wanted)} videos lack an English subtitle, {len(candidates)} of them are in the age window")
@@ -191,26 +228,18 @@ def main():
     for modified, item in candidates:
         path = item["path"]
         log(path)
-        # A finished transcription survives a failed upload.
-        kept = os.path.join(state_dir, hashlib.sha256(f"{path}\0{modified}".encode()).hexdigest() + ".srt")
         try:
-            if os.path.exists(kept):
-                with open(kept) as handle:
-                    srt, reason = handle.read(), None
-            else:
-                started = time.time()
-                srt, reason = transcribe(subgen, path, wav)
-                if srt:
-                    with open(kept, "w") as handle:
-                        handle.write(srt)
-                    log(f"  {srt.count('-->')} lines in {time.time() - started:.0f} s")
+            started = time.time()
+            srt, reason = transcribe(subgen, path, wav)
             if srt:
-                bazarr.upload(item, srt)
-                os.remove(kept)
-                log("  uploaded to Bazarr")
+                target = generated_name(path)
+                with open(target + ".tmp", "w") as handle:
+                    handle.write(srt)
+                os.replace(target + ".tmp", target)
+                log(f"  {srt.count('-->')} lines in {time.time() - started:.0f} s, wrote {target}")
             else:
                 log(f"  skipped: {reason}")
-        except (requests.RequestException, subprocess.CalledProcessError) as error:
+        except (requests.RequestException, subprocess.CalledProcessError, OSError) as error:
             # The next runs try again, up to MAX_ATTEMPTS.
             log(f"  failed: {error}")
             failures += 1
@@ -224,7 +253,7 @@ def main():
         finally:
             if os.path.exists(wav):
                 os.remove(wav)
-        state[path] = {"mtime": modified, "time": int(now), "result": "uploaded" if srt else reason}
+        state[path] = {"mtime": modified, "time": int(now), "result": "written" if srt else reason}
         save(state_path, state)
 
     if failures:

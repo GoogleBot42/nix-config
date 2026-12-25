@@ -41,7 +41,8 @@ def subtitles(roots):
             for name in sorted(files):
                 if not name.lower().endswith(SUBTITLE_EXTENSIONS):
                     continue
-                if ".lapse-unsure." in name:
+                # Generated from the audio itself (subtitle-generate), so in sync.
+                if ".lapse-unsure." in name or ".subgen." in name:
                     continue
                 path = os.path.join(directory, name)
                 yield path, video_for(path, names)
