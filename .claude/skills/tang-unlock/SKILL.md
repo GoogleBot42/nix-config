@@ -1,6 +1,6 @@
 ---
 name: tang-unlock
-description: Unattended LUKS unlock at boot with tang + clevis over the machine's initrd tailnet node. Use when onboarding a LUKS host to it (pinning its addresses, writing its clevis JWEs, setting tangUnlock.enable), when a boot sits at the passphrase prompt, when a "tang on kif/s0" ntfy alert arrives, or when a tang key must be rotated.
+description: Unattended LUKS unlock at boot with tang + clevis over the machine's initrd tailnet node. Use when onboarding a LUKS host to it (pinning its addresses, writing its clevis JWEs, setting tangUnlock.enable), when a boot sits at the passphrase prompt, when a "tang on <server>" ntfy alert arrives, or when a tang key must be rotated.
 ---
 
 # Tang unlock
@@ -14,13 +14,13 @@ Test: `nix build --no-link -L .#checks.x86_64-linux.tang-unlock`.
 ## How a boot unlocks
 
 1. The initrd brings up its network and its `<host>-initrd` tailnet node.
-2. `tang-gate-online` waits up to two minutes for one tang gate to answer
-   `GET /adv`.
+2. `tang-gate-online` waits up to two minutes for two tang gates
+   (`tangUnlock.threshold`) to answer `GET /adv`.
 3. For each LUKS device `<name>`, `cryptsetup-clevis-<name>` runs
    `clevis decrypt < /etc/clevis/<name>.jwe` (the copy of
-   `/secret/clevis/<name>.jwe`). The JWE is an sss policy, `t=1`, over the
-   two tang pins, so either server suffices. clevis POSTs to
-   `http://<tang tailnet ip>:7500/rec/<kid>`.
+   `/secret/clevis/<name>.jwe`). The JWE is an sss policy, `t=2`, over the
+   tang pins of the other machines, so two of them must each agree. clevis
+   POSTs to `http://<tang tailnet ip>:7500/rec/<kid>` on each.
 4. The gate (`tang-gate.py`) on the tang server looks the caller's tailnet
    address up in its pinned table (built from `remoteUnlock.tailscaleIP` and
    `tailscaleIP` in every `properties.nix`). A node's name plays no part: a
@@ -34,9 +34,21 @@ Test: `nix build --no-link -L .#checks.x86_64-linux.tang-unlock`.
 5. If anything fails, `systemd-cryptsetup` falls back to its passphrase
    prompt, answered with `unlock_<host>` or at the console as before.
 
-Tang servers: kif and s0 (role `tang`). kif's root unlocks through s0's tang
-and vice versa; fry, howl and zoidberg use either. leela holds no secrets and
-is not involved.
+Tang servers: kif, s0 and fry (role `tang`). **An unlock always needs two
+other machines**; a machine's own tang is never one of its shares.
+
+| Booting | Shares (needs 2) | Consequence |
+| --- | --- | --- |
+| kif | s0, fry | both must be up |
+| s0 | kif, fry | both must be up |
+| fry | kif, s0 | both must be up |
+| howl, zoidberg | kif, s0, fry | any two |
+
+So a tang server that is down or locked stops the other two tang servers
+from unlocking unattended, and when two of the three are down at once (a
+power cut takes s0 and fry together) neither can come back by itself: unlock one with
+`unlock_<host>`, the other then follows on its next boot. leela holds no
+secrets and is not involved.
 
 ## Onboarding a host
 
@@ -50,8 +62,8 @@ first start).
 The machine needs its `<host>-initrd` node (the `initrd-tailscale-unlock`
 skill). In its `properties.nix`, `tailscaleIP` is the address of the
 machine's own node and `remoteUnlock.tailscaleIP` the address of the initrd
-node (`tailscale status` shows both). The gates only learn them when kif and
-s0 are redeployed.
+node (`tailscale status` shows both). The gates only learn them when the
+tang servers are redeployed.
 
 ### 2. Write one JWE per LUKS device
 
@@ -61,32 +73,38 @@ server key, not to whatever answers the URL:
 ```bash
 ssh kif curl -s http://127.0.0.1:7654/adv > kif.adv
 ssh s0  curl -s http://127.0.0.1:7654/adv > s0.adv
+ssh fry curl -s http://127.0.0.1:7654/adv > fry.adv
 ```
 
 Then, for every name in the host's `boot.initrd.luks.devices`, encrypt the
 LUKS passphrase of that volume (no trailing newline) on the target, with the
-tang servers' `tailscaleIP`s:
+tang servers' `tailscaleIP`s. List every tang server **except the target
+itself** and keep `"t": 2`:
 
 ```bash
 mkdir -p /secret/clevis && chmod 700 /secret/clevis
-printf '%s' "$PASSPHRASE" | clevis encrypt sss '{"t": 1, "pins": {"tang": [
+printf '%s' "$PASSPHRASE" | clevis encrypt sss '{"t": 2, "pins": {"tang": [
   {"url": "http://<kif tailscaleIP>:7500", "adv": "kif.adv"},
-  {"url": "http://<s0 tailscaleIP>:7500", "adv": "s0.adv"}]}}' \
+  {"url": "http://<s0 tailscaleIP>:7500", "adv": "s0.adv"},
+  {"url": "http://<fry tailscaleIP>:7500", "adv": "fry.adv"}]}}' \
   > /secret/clevis/<name>.jwe
 chmod 600 /secret/clevis/*.jwe
 ```
+
+The URLs must be the ones `tangUnlock.gates` evaluates to for that machine
+(`nix eval .#nixosConfigurations.<host>.config.tangUnlock.gates`).
 
 It cannot be test-decrypted from a running machine: the ACL blocks port 7500
 for everything but `tag:initrd`, and the gate refuses a machine that is up.
 The real test is the first boot; watch the `luks-unlock` topic and keep
 `unlock_<host>` ready for the passphrase.
 
-- s0 has one JWE, one `/rec` request and one ntfy message per LUKS volume.
-- kif's and s0's own JWE still lists both tang pins; the gate on the
-  booting machine is simply down, and the other server answers.
-- zoidberg keeps its TPM2 unlock as a third share: add `"tpm2": {}` next to
-  the `"tang"` list, generate on zoidberg itself, and remove
-  `/secret/decrypt.jwe` once the new JWE is in place.
+- Each LUKS volume has its own JWE, and every boot produces one `/rec`
+  request and one ntfy message per volume from each of two tang servers.
+- Never put a share in the policy that the machine holds itself (its own
+  tang, `"tpm2": {}`): it would count as one of the two. zoidberg's TPM2
+  JWE (`/secret/decrypt.jwe`) is replaced by the tang one, not combined
+  with it.
 - Nothing here adds or removes LUKS keyslots; the JWE wraps the existing
   passphrase.
 
@@ -130,8 +148,9 @@ unattended again.
 - **A tang server's keys**: `tangd` keeps its keys in `/var/lib/tang`
   (`tang-show-keys 7654` on the server). Rotating them
   (`$(nix build --no-link --print-out-paths nixpkgs#tang)/libexec/tangd-rotate-keys -d /var/lib/tang`)
-  invalidates the `kid` in every JWE that pins that server: every host then
-  boots on its other share only until all JWEs are re-encrypted with the new
+  invalidates the `kid` in every JWE that pins that server: kif, s0 and fry
+  then stop at the passphrase prompt and howl and zoidberg are down to
+  exactly two shares until all JWEs are re-encrypted with the new
   advertisement. Rotate only after a suspected compromise of the server
   itself, and re-encrypt all JWEs the same day.
 - **A LUKS passphrase**: change the keyslot as usual, then re-encrypt that
@@ -142,5 +161,5 @@ unattended again.
 The passphrase over `unlock_<host>` or at the console always works; tang
 only adds the unattended path. `/var/lib/tang` is the only state of a tang
 server and is in no backup group: if it is lost, every JWE that pins that
-server has to be re-encrypted (step 2), and until then machines unlock
-through the other server.
+server has to be re-encrypted (step 2), and until then it counts as a tang
+server that is down (table above).

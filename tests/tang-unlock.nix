@@ -1,8 +1,9 @@
-# The tang gate and its initrd client against a headscale tailnet. A machine
-# sitting in its initrd asks the gate to unwrap a clevis secret; the gate must
-# refuse while the machine's own node answers on the tailnet, serve once it
-# does not, refuse every node it has no pinned address for, and report each
-# request. No disk is involved: the secret stands in for a LUKS passphrase.
+# The tang gates and their initrd client against a headscale tailnet. A
+# machine sitting in its initrd asks two gates to unwrap a clevis secret that
+# needs both. A gate must refuse while the machine's own node answers on the
+# tailnet, serve once it does not, refuse every node it has no pinned address
+# for, and report each request; one gate alone must not be enough. No disk is
+# involved: the secret stands in for a LUKS passphrase.
 { pkgs }:
 let
   headscalePort = 8080;
@@ -12,15 +13,37 @@ let
     machine = "100.64.0.2";
     initrd = "100.64.0.3";
     stranger = "100.64.0.4";
+    gate2 = "100.64.0.5";
   };
   notifyLog = "/var/lib/ntfy-spool/log";
+
+  tangGate = listenAddress: { pkgs, ... }: {
+    imports = [ ../common/boot/tang-server.nix ];
+
+    networking.firewall.trustedInterfaces = [ "tailscale0" ];
+    services.tailscale.enable = true;
+    environment.systemPackages = [ pkgs.clevis pkgs.curl ];
+
+    services.tang-gate = {
+      enable = true;
+      inherit listenAddress;
+      nodes.${addresses.initrd} = { host = "machine"; address = addresses.machine; };
+      notify = pkgs.writeShellScript "record-notification" ''
+        echo "$4 | $5" >> ${notifyLog}
+      '';
+      environmentFile = "${pkgs.writeText "empty-env" ""}";
+    };
+    systemd.tmpfiles.rules = [ "d /var/lib/ntfy-spool 0700 root root -" ];
+  };
 in
 pkgs.testers.runNixOSTest {
   name = "tang-unlock";
 
   nodes = {
+    gate2 = tangGate addresses.gate2;
+
     gate = { pkgs, ... }: {
-      imports = [ ../common/boot/tang-server.nix ];
+      imports = [ (tangGate addresses.gate) ];
 
       services.headscale = {
         enable = true;
@@ -43,20 +66,7 @@ pkgs.testers.runNixOSTest {
       };
       networking.firewall.allowedTCPPorts = [ headscalePort ];
       networking.firewall.allowedUDPPorts = [ 3478 ];
-      networking.firewall.trustedInterfaces = [ "tailscale0" ];
-      services.tailscale.enable = true;
-      environment.systemPackages = [ pkgs.headscale pkgs.clevis pkgs.curl ];
-
-      services.tang-gate = {
-        enable = true;
-        listenAddress = addresses.gate;
-        nodes.${addresses.initrd} = { host = "machine"; address = addresses.machine; };
-        notify = pkgs.writeShellScript "record-notification" ''
-          echo "$4 | $5" >> ${notifyLog}
-        '';
-        environmentFile = "${pkgs.writeText "empty-env" ""}";
-      };
-      systemd.tmpfiles.rules = [ "d /var/lib/ntfy-spool 0700 root root -" ];
+      environment.systemPackages = [ pkgs.headscale ];
     };
 
     # The machine's own node, as it is once the machine has booted.
@@ -79,7 +89,7 @@ pkgs.testers.runNixOSTest {
       boot.initrd.tailscale.stateFile = "${pkgs.writeText "empty-tailscaled-state" "{}"}";
       tangUnlock = {
         enable = true;
-        gates = [ "http://${addresses.gate}:7500" ];
+        gates = [ "http://${addresses.gate}:7500" "http://${addresses.gate2}:7500" ];
       };
     };
   };
@@ -87,12 +97,16 @@ pkgs.testers.runNixOSTest {
   testScript = { nodes, ... }: ''
     control = "http://${nodes.gate.networking.primaryIPAddress}:${toString headscalePort}"
     gate_url = "http://${addresses.gate}:7500"
+    gate2_url = "http://${addresses.gate2}:7500"
 
     def enrol(node, key, extra=""):
         node.succeed(f"tailscale up --login-server {control} --auth-key {key} {extra}")
 
-    def notifications():
-        return gate.succeed("cat ${notifyLog} 2>/dev/null || true")
+    def notifications(server=None):
+        return (server or gate).succeed("cat ${notifyLog} 2>/dev/null || true")
+
+    import json
+    import shlex
 
     start_all()
     gate.wait_for_unit("headscale.service")
@@ -108,24 +122,30 @@ pkgs.testers.runNixOSTest {
     enrol(target, initrd_key, "--hostname=machine-initrd --netfilter-mode=off --accept-dns=false --accept-routes=false")
     stranger.wait_for_unit("tailscaled.service")
     enrol(stranger, key)
+    gate2.wait_for_unit("tailscaled.service")
+    enrol(gate2, key)
 
     assert gate.succeed("tailscale ip -4").strip() == "${addresses.gate}"
     assert machine.succeed("tailscale ip -4").strip() == "${addresses.machine}"
     assert target.succeed("tailscale ip -4").strip() == "${addresses.initrd}"
     assert stranger.succeed("tailscale ip -4").strip() == "${addresses.stranger}"
+    assert gate2.succeed("tailscale ip -4").strip() == "${addresses.gate2}"
 
-    gate.wait_for_unit("tang-gate.service")
-    gate.wait_until_succeeds("tailscale ping --c 1 ${addresses.machine}")
-    gate.wait_until_succeeds("tailscale ping --c 1 ${addresses.initrd}")
+    for server in (gate, gate2):
+        server.wait_for_unit("tang-gate.service")
+        server.wait_until_succeeds("tailscale ping --c 1 ${addresses.machine}")
+        server.wait_until_succeeds("tailscale ping --c 1 ${addresses.initrd}")
 
-    # A secret wrapped for this tang server, the way a LUKS passphrase is.
-    gate.wait_until_succeeds("curl -sf http://127.0.0.1:7654/adv -o /tmp/adv.jws")
-    jwe = gate.succeed(
-        "echo -n hunter2 | clevis encrypt tang '{\"url\": \"" + gate_url + "\", \"adv\": \"/tmp/adv.jws\"}'"
-    ).strip()
+    # A secret wrapped the way a LUKS passphrase is: both tang servers needed.
+    pins = []
+    for server, url in ((gate, gate_url), (gate2, gate2_url)):
+        server.wait_until_succeeds("curl -sf http://127.0.0.1:7654/adv -o /tmp/adv.jws")
+        pins.append({"url": url, "adv": json.loads(server.succeed("cat /tmp/adv.jws"))})
+    policy = json.dumps({"t": 2, "pins": {"tang": pins}})
+    jwe = gate.succeed(f"echo -n hunter2 | clevis encrypt sss {shlex.quote(policy)}").strip()
     target.succeed(f"echo -n '{jwe}' > /tmp/secret.jwe")
 
-    # The initrd finds the gate with the unit a real boot waits on.
+    # The initrd finds the gates with the unit a real boot waits on.
     target.succeed("systemctl start tang-gate-online.service")
     target.succeed("command -v sleep")
 
@@ -144,14 +164,24 @@ pkgs.testers.runNixOSTest {
 
     with subtest("served once the machine is off the tailnet"):
         machine.succeed("systemctl stop tailscaled.service")
-        gate.wait_until_fails("tailscale ping --c 1 --timeout 3s ${addresses.machine}")
+        for server in (gate, gate2):
+            server.wait_until_fails("tailscale ping --c 1 --timeout 3s ${addresses.machine}")
         secret = target.succeed("clevis decrypt < /tmp/secret.jwe")
         assert secret == "hunter2", secret
-        assert "served the initrd of machine" in notifications(), notifications()
+        for server in (gate, gate2):
+            assert "served the initrd of machine" in notifications(server), notifications(server)
+
+    with subtest("one tang server alone is not enough"):
+        gate2.succeed("systemctl stop tang-gate.service")
+        target.fail("clevis decrypt < /tmp/secret.jwe")
+        gate2.succeed("systemctl start tang-gate.service")
+        gate2.wait_for_open_port(7500, "${addresses.gate2}")
+        assert target.succeed("clevis decrypt < /tmp/secret.jwe") == "hunter2"
 
     with subtest("refused again when the machine is back"):
         machine.succeed("systemctl start tailscaled.service")
-        gate.wait_until_succeeds("tailscale ping --c 1 ${addresses.machine}")
+        for server in (gate, gate2):
+            server.wait_until_succeeds("tailscale ping --c 1 ${addresses.machine}")
         target.fail("clevis decrypt < /tmp/secret.jwe")
 
     print(notifications())
