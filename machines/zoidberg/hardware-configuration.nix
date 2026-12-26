@@ -15,7 +15,14 @@
   # kernel
   boot.kernelModules = [ "kvm-amd" ];
   boot.extraModulePackages = [ ];
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  # xone 0.5.8 (Xbox controllers) calls a sound helper Linux 7.4 removed. Only
+  # upstream's fix for that, because 0.6.0 also suspends an idle dongle. Drop
+  # when nixpkgs moves past 0.5.8 (the patch then fails as already applied).
+  boot.kernelPackages = pkgs.linuxPackages_latest.extend (_: prev: {
+    xone = prev.xone.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ../../patches/xone-linux-7.4-snd-card.patch ];
+    });
+  });
 
   # Unlocked by two of the tang servers; the passphrase over ssh is for a
   # boot they do not unlock. No TPM share: a share the machine holds itself
