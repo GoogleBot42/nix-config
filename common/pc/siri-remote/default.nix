@@ -166,7 +166,8 @@ in
         PrivateTmp = true;
         ProtectKernelModules = true;
         ProtectControlGroups = true;
-        RestrictAddressFamilies = "none";
+        # For commands that talk to system services over their sockets.
+        RestrictAddressFamilies = "AF_UNIX";
         RestrictNamespaces = true;
         LockPersonality = true;
       };

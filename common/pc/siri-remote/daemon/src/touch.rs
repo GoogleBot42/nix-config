@@ -452,9 +452,12 @@ impl Touch {
         match &mut contact.gesture {
             Gesture::Swipe(swipe) => {
                 swipe.track(frame.x, frame.y);
-                let circle = swipe.circle(frame.x, frame.y).filter(|_| settings.circular_scroll);
-                if let Some((sense, radius, covered)) = circle {
-                    let mut circle = Circle {
+                let circle = swipe.circle().filter(|_| settings.circular_scroll);
+                if let Some((sense, radius)) = circle {
+                    // Scrolling starts from here: the stretch that showed
+                    // this to be a circle is not made up for, which would
+                    // jump the page.
+                    become_circle = Some(Circle {
                         last: (frame.x, frame.y),
                         path_point: swipe.path_point,
                         heading: swipe.heading.unwrap_or(0.0),
@@ -463,11 +466,7 @@ impl Touch {
                         counter: 0.0,
                         speed: 0.0,
                         remainder: 0.0,
-                    };
-                    // The stretch that showed this to be a circle scrolls
-                    // too, so the page has not fallen behind the finger.
-                    circle.scroll(sense * covered, 1.0, &settings, out);
-                    become_circle = Some(circle);
+                    });
                 } else {
                     swipe.advance(now, frame.x, frame.y, speed, &settings, out);
                 }
@@ -622,14 +621,13 @@ impl Swipe {
         self.path_point = (x, y);
     }
 
-    /// If the path is a circle: which way round (+1 counterclockwise), the
-    /// radius it turns at, and the angle it has covered already.
-    fn circle(&self, x: f64, y: f64) -> Option<(f64, f64, f64)> {
+    /// If the path is a circle: which way round (+1 counterclockwise) and the
+    /// radius it turns at.
+    fn circle(&self) -> Option<(f64, f64)> {
         if self.steps == 0 {
             if let Some(Some(sense)) = self.along_edge {
                 let radius = self.start.0.hypot(self.start.1).min(TURN_RADIUS_MAX);
-                let covered = (x - self.start.0).hypot(y - self.start.1) / radius;
-                return Some((sense, radius, covered));
+                return Some((sense, radius));
             }
         }
         let needed = if self.steps > 0 { CIRCLE_TURN_AFTER_STEP } else { CIRCLE_TURN };
@@ -637,7 +635,7 @@ impl Swipe {
             return None;
         }
         let radius = (self.travel / self.turn.abs()).clamp(TURN_RADIUS_MIN, TURN_RADIUS_MAX);
-        Some((self.turn.signum(), radius, self.turn.abs()))
+        Some((self.turn.signum(), radius))
     }
 
     /// Whether the path so far can no longer be the start of a circle.
@@ -1053,10 +1051,11 @@ mod tests {
 
     #[test]
     fn setting_off_along_the_edge_scrolls_at_once() {
-        // 5 mm down the left-hand edge of the pad.
-        let out = play(&mut Touch::new(SETTINGS), arc(14.0, 170.0, 20.0, 12));
+        // 10 mm down the left-hand edge of the pad: the first 3 mm show it
+        // to be a circle, the rest scrolls.
+        let out = play(&mut Touch::new(SETTINGS), arc(14.0, 170.0, 40.0, 24));
         assert_eq!(steps(&out), vec![]);
-        assert!(scrolled(&out) > 60, "{}", scrolled(&out));
+        assert!((90..=180).contains(&scrolled(&out)), "{}", scrolled(&out));
     }
 
     #[test]

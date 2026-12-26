@@ -67,10 +67,15 @@ let
           # it as input.
           stty -F ${console} raw -echo
           # Image View On to the TV, then Active Source to everyone so it
-          # switches to our input.
-          printf 'send 0 04\r' > ${console}
+          # switches to our input. The console stays open until the Pico has
+          # put each message on the bus; it acts on nothing once the port is
+          # closed.
+          exec 3<> ${console}
+          printf 'send 0 04\r' >&3
           sleep 2
-          printf 'send f 82 %s %s\r' "${lib.substring 0 2 hdmiAddress}" "${lib.substring 2 2 hdmiAddress}" > ${console}
+          printf 'send f 82 %s %s\r' "${lib.substring 0 2 hdmiAddress}" "${lib.substring 2 2 hdmiAddress}" >&3
+          sleep 1
+          exec 3>&-
           ;;
       esac
     '';
