@@ -22,62 +22,101 @@ let
   # USB drops of the UPS that recover by themselves are not reported either.
   commLostSec = 300;
 
-  prelude = ''
+  # Clients name the address upsd binds, never `localhost`: that also resolves
+  # to ::1, where any local process could pose as upsd.
+  upsName = "apc@127.0.0.1";
+
+  # Owned by the unprivileged upsmon user. Files here request an alert by name;
+  # root acts on their existence only, never on their content.
+  eventDir = "/run/ups-events";
+
+  # upsd's answers reach root shells. Only plain digits may pass: bash
+  # arithmetic would execute a command substitution hidden in the value.
+  batteryStatus = ''
     set -u
     PATH="${lib.makeBinPath [ pkgs.coreutils config.systemd.package nut ]}"
-    alerted=/run/nut/outage-alerted
+    reading() {
+      local value
+      value=$(timeout 5 upsc ${upsName} "$1" 2>/dev/null) || value=""
+      value=''${value%%.*}
+      case "$value" in
+        "" | *[!0-9]*) ;;
+        *) echo "$value" ;;
+      esac
+    }
     battery() {
-      charge=$(timeout 5 upsc apc@localhost battery.charge 2>/dev/null) || charge="?"
-      runtime=$(timeout 5 upsc apc@localhost battery.runtime 2>/dev/null) || runtime=""
-      echo "Battery at $charge%, about ''${runtime:+$((''${runtime%.*} / 60))} minutes of runtime left."
+      local charge runtime
+      charge=$(reading battery.charge)
+      runtime=$(reading battery.runtime)
+      [ -z "$runtime" ] || runtime=$((10#$runtime / 60))
+      echo "Battery at ''${charge:-?}%, about ''${runtime:-?} minutes of runtime left."
     }
   '';
 
-  # upsmon runs this for both the grace timer and a low battery. The last
-  # alert gets a bounded wait: with the network down it must not hold up the
-  # power-off.
+  # upsmon's root parent runs this for both the grace timer and a low battery.
+  # The last alert gets a bounded wait: with the network down it must not hold
+  # up the power-off.
   shutdownCommand = pkgs.writeShellScript "ups-shutdown" ''
-    ${prelude}
+    ${batteryStatus}
     timeout 20 ${notify} service-failures urgent electric_plug \
       "${host} is shutting down: power outage" \
       "Mains power is still out, or the battery is low: powering off now. $(battery)"
     systemctl poweroff
   '';
 
-  # upssched waits for this script, so alerts go out from their own unit:
-  # an unreachable ntfy server must not delay the shutdown timer.
+  # Runs as the unprivileged upsmon user.
   onEvent = pkgs.writeShellScript "ups-event" ''
-    ${prelude}
-    send() { # priority tags title body
-      systemd-run --quiet --no-block --collect ${notify} service-failures "$@"
-    }
+    set -u
+    PATH="${lib.makeBinPath [ pkgs.coreutils nut ]}"
+    cd ${eventDir} || exit 1
     case "$1" in
-      outage-alert)
-        touch "$alerted"
-        send urgent electric_plug "Power outage: ${host} is on battery" \
-          "${host} powers off once the outage has lasted ${toString cfg.graceSec} seconds. $(battery)"
-        ;;
       outage-shutdown)
         upsmon -c fsd
         ;;
+      outage-alert)
+        touch outage-reported outage-alert
+        ;;
       online)
         # Also raised when upsmon starts, so only answer a reported outage.
-        if [ -e "$alerted" ]; then
-          rm "$alerted"
-          send high white_check_mark "Power restored: ${host} is on mains" \
-            "The shutdown is cancelled. $(battery)"
+        if [ -e outage-reported ]; then
+          rm outage-reported
+          touch power-restored
         fi
         ;;
-      comm-lost)
-        send high warning "UPS not responding on ${host}" \
-          "No data from the UPS for ${toString commLostSec} seconds: a power outage would go unnoticed. Check its USB cable and upsdrv.service."
-        ;;
-      replace-battery)
-        send high battery "UPS battery needs replacing on ${host}" \
-          "The UPS reports that its battery is worn out. $(battery)"
+      comm-lost | replace-battery)
+        touch "$1"
         ;;
     esac
   '';
+
+  # Sent by root, which can read the ntfy token, when upsmon's side requests
+  # them. `body` is shell text inside double quotes.
+  alerts = {
+    outage-alert = {
+      priority = "urgent";
+      tags = "electric_plug";
+      title = "Power outage: ${host} is on battery";
+      body = "${host} powers off once the outage has lasted ${toString cfg.graceSec} seconds. $(battery)";
+    };
+    power-restored = {
+      priority = "high";
+      tags = "white_check_mark";
+      title = "Power restored: ${host} is on mains";
+      body = "The shutdown is cancelled. $(battery)";
+    };
+    comm-lost = {
+      priority = "high";
+      tags = "warning";
+      title = "UPS not responding on ${host}";
+      body = "No data from the UPS for ${toString commLostSec} seconds: a power outage would go unnoticed. Check its USB cable and upsdrv.service.";
+    };
+    replace-battery = {
+      priority = "high";
+      tags = "battery";
+      title = "UPS battery needs replacing on ${host}";
+      body = "The UPS reports that its battery is worn out. $(battery)";
+    };
+  };
 in
 {
   options.outageShutdown.graceSec = lib.mkOption {
@@ -118,10 +157,10 @@ in
       };
 
       upsmon = {
-        # Its scripts read the ntfy token and start units.
-        user = "root";
+        # Unprivileged; NUT keeps a root parent that only runs SHUTDOWNCMD.
+        user = "nutmon";
         monitor.apc = {
-          system = "apc@localhost";
+          system = upsName;
           user = "upsmon";
           type = "primary";
         };
@@ -135,8 +174,8 @@ in
 
       schedulerRules = "${pkgs.writeText "upssched.conf" ''
         CMDSCRIPT ${onEvent}
-        PIPEFN /run/nut/upssched.pipe
-        LOCKFN /run/nut/upssched.lock
+        PIPEFN ${eventDir}/upssched.pipe
+        LOCKFN ${eventDir}/upssched.lock
         AT ONBATT * START-TIMER outage-alert ${toString alertDelaySec}
         AT ONBATT * START-TIMER outage-shutdown ${toString cfg.graceSec}
         AT ONLINE * CANCEL-TIMER outage-alert
@@ -148,27 +187,47 @@ in
       ''}";
     };
 
-    # NUT's udev rules hand the UPS to this group, which the NixOS module only
-    # creates when upsmon runs as its own user.
-    users.groups.nutmon = { };
+    systemd.tmpfiles.rules = [ "d ${eventDir} 0700 nutmon nutmon -" ];
+
+    systemd.paths = lib.mapAttrs'
+      (name: _: lib.nameValuePair "ups-notify-${name}" {
+        description = "Watch for the UPS alert ${name}";
+        wantedBy = [ "multi-user.target" ];
+        pathConfig.PathExists = "${eventDir}/${name}";
+      })
+      alerts;
 
     # upsd listens on loopback only, but any local process can reach it, and
     # this login can order a shutdown. It only has to match between upsd and
     # upsmon, so each boot makes its own.
-    systemd.services.ups-password = {
-      description = "Generate the upsd login for upsmon";
-      requiredBy = [ "upsd.service" "upsmon.service" ];
-      before = [ "upsd.service" "upsmon.service" ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        RuntimeDirectory = "ups-password";
-        RuntimeDirectoryMode = "0700";
-        UMask = "0077";
+    systemd.services = lib.mapAttrs'
+      (name: alert: lib.nameValuePair "ups-notify-${name}" {
+        description = "Send the UPS alert ${name}";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = pkgs.writeShellScript "ups-notify-${name}" ''
+            ${batteryStatus}
+            rm -rf ${eventDir}/${name}
+            ${notify} service-failures ${alert.priority} ${alert.tags} "${alert.title}" "${alert.body}"
+          '';
+        };
+      })
+      alerts // {
+      ups-password = {
+        description = "Generate the upsd login for upsmon";
+        requiredBy = [ "upsd.service" "upsmon.service" ];
+        before = [ "upsd.service" "upsmon.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          RuntimeDirectory = "ups-password";
+          RuntimeDirectoryMode = "0700";
+          UMask = "0077";
+        };
+        script = ''
+          ${pkgs.coreutils}/bin/od -An -N32 -tx1 /dev/urandom | ${pkgs.coreutils}/bin/tr -d ' \n' > ${passwordFile}
+        '';
       };
-      script = ''
-        ${pkgs.coreutils}/bin/od -An -N32 -tx1 /dev/urandom | ${pkgs.coreutils}/bin/tr -d ' \n' > ${passwordFile}
-      '';
     };
   };
 }
