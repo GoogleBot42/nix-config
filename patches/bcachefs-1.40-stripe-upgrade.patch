@@ -1,0 +1,12 @@
+--- a/fs/sb/downgrade.rs
++++ b/fs/sb/downgrade.rs
+@@ -321,7 +321,8 @@
+     /// What an upgrade needs on a filesystem with stripes: UPGRADE_STRIPES'.
+     pub fn sb_set_upgrade_extra(&self) {
+         let mut sb = self.sb_lock();
+-        let new = self.sb.version.get();
++        // not c->sb's: it has the old version until the superblock is written
++        let new = sb.sb().version.get();
+         let old = self.sb.version_upgrade_complete.get();
+         if !UPGRADE_STRIPES.iter().any(|i| old < i.version && i.version <= new) || !self.have_stripes() {
+             return;

@@ -100,7 +100,13 @@ final: prev:
     ];
   });
 
-  inherit (import ./bcachefs-tools.nix final prev) bcachefs-tools;
+  # Upgrading a filesystem with stripes to the 1.40 format must rebuild the
+  # stripe backpointers and LRUs, but 1.40.2 compares the wrong version and
+  # skips it. Applies to the kernel module too, which is built from this
+  # source. Drop once upstream fixes sb_set_upgrade_extra.
+  bcachefs-tools = prev.bcachefs-tools.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ../patches/bcachefs-1.40-stripe-upgrade.patch ];
+  });
 
   pgs = prev.callPackage ../pkgs/pgs { };
 

@@ -318,14 +318,13 @@ root is bcachefs; the LUKS and network parts stay.
    filesystem; lose both and everything is gone, same as a ZFS special vdev.
    A third metadata copy on the HDDs would wake them on every metadata write.
    Owner accepted this.
-5. **Version pin.** `overlays/bcachefs-tools.nix` pins bcachefs-tools and the
-   kernel module to a 2026-10-06 master snapshot after v1.39.7, because the
-   tag lacks three erasure-coding fixes that landed two days later (#1088
-   RAID6 two-block recovery, #1092 crash-resumed stripe update re-keying
-   extents into the wrong block, #1090 reconstruct racing a stripe deletion).
-   Do not bump nixpkgs for this; do not move the pin into the Rust-conversion
-   churn that starts the evening of October 6 without rebuilding and
-   re-testing. When a tagged release containing those fixes exists, prefer it.
+5. **Version.** bcachefs-tools and the kernel module come from nixpkgs, 1.40.2
+   or later, plus `patches/bcachefs-1.40-stripe-upgrade.patch`. 1.40 changes
+   the on-disk format: the first mount by its module rebuilds the stripe
+   backpointers and LRUs in the background, with the filesystem in use.
+   Never mount this filesystem read-write with an unpatched 1.40.2, which
+   skips the rebuild and marks the upgrade complete. Going back to 1.39 runs
+   the same checks before the mount finishes.
 6. **Copy-based migration, never `bcachefs device evacuate`/`remove`.**
    September's stress campaign (#913 and friends) found evacuate and remove
    hanging or failing about half the time on EC arrays. We only ever format
