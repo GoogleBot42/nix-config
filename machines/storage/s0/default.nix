@@ -7,6 +7,7 @@
     ./home-automation.nix
     ./jellyfin-tvdb.nix
     ./media.nix
+    ./ups.nix
   ];
 
   networking.hostName = "s0";

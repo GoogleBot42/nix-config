@@ -24,6 +24,7 @@ let
       # s0's own package set: the jobs use packages from this repo's overlay.
       subtitles = import ./subtitles.nix { inherit (self.nixosConfigurations.s0) pkgs; };
       tang-unlock = import ./tang-unlock.nix { inherit pkgs; };
+      ups-outage = import ./ups-outage.nix { inherit pkgs; };
     }
     # Boot every machine in a QEMU guest. All of them are registered for the
     # CI runner's system; a machine of another architecture is emulated.
