@@ -5,6 +5,7 @@
     ./hardware-configuration.nix
     ./frigate.nix
     ./home-automation.nix
+    ./jellyfin-tvdb.nix
     ./media.nix
   ];
 
