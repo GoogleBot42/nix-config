@@ -89,8 +89,9 @@ pkgs.testers.runNixOSTest {
 
     # The login shell is the passphrase agent, which waits for a prompt that
     # never comes here, so the session is cut short once it is open.
+    # The first connection after tailscaled restarts can take 15 seconds.
     ssh_log = workstation.succeed(
-        "timeout -s KILL 15 ssh -n -v -i /root/key -o UserKnownHostsFile=/root/known_hosts -o BatchMode=yes"
+        "timeout -s KILL 40 ssh -n -v -i /root/key -o UserKnownHostsFile=/root/known_hosts -o BatchMode=yes"
         f" root@{address} 2>&1 || true"
     )
     print(ssh_log)
