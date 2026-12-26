@@ -31,12 +31,14 @@ in
     # Add packages here
   ];
 
-  # Google devices (vendor 18d1) readable by the benchmark and the agents
+  # The lab phones (Samsung, vendor 04e8, the kiln lab phone since
+  # 2026-10-04; Google, vendor 18d1) readable by the benchmark and the agents
   # without a doas chmod after every replug. If udev does not act on
   # passthrough nodes inside the container, the same rule belongs on the
   # host.
   services.udev.extraRules = ''
     SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", MODE="0666"
+    SUBSYSTEM=="usb", ATTR{idVendor}=="04e8", MODE="0666"
   '';
 
   systemd.services.kiln-nightly-bench = {
@@ -47,8 +49,9 @@ in
       KILN_NIGHTLY_CHECKOUT = kilnNightlyCheckout;
       # The adb server every process in this container shares; a second
       # server on another port would steal the single USB claim.
-      ANDROID_ADB_SERVER_PORT = "5050";
-      ANDROID_SERIAL = "61241FDCG0013M";
+      ANDROID_ADB_SERVER_PORT = "5056";
+      # The Samsung Galaxy S20+ (kiln: docs/lab.md).
+      ANDROID_SERIAL = "R5CN210RZJZ";
     };
     serviceConfig = {
       Type = "oneshot";
