@@ -87,6 +87,16 @@ timing-sensitive test suites). Before reporting done, copy the flake to s0
 and run the script's check and build steps there, detached so an SSH drop
 cannot kill them:
 
+s0 has no swap, and running out of memory there takes down the whole machine,
+not just the build. `--max-jobs` and `--cores` do not bound memory: the
+customised Firefox is always built from source and its link step alone needs
+more than 50 GB. Before starting, make sure that:
+
+- no Gitea job is running (every push to `master` builds on s0 too):
+  `curl -s 'https://git.neet.dev/api/v1/repos/zuckerberg/nix-config/actions/tasks?limit=3'`
+- `systemctl show nix-daemon -p MemoryMax` on s0 is not `infinity`. If it is,
+  ask the user before running anything there.
+
 ```bash
 nix flake archive --to ssh-ng://s0 .
 src=$(nix flake metadata --json . | nix run nixpkgs#jq -- -r .path)
