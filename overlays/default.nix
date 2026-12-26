@@ -84,6 +84,18 @@ final: prev:
     };
   });
 
+  # The static binfmt emulators only translate programs and use no TLS, but
+  # nixpkgs links them against GnuTLS, whose static build is broken: with
+  # leancrypto its dev output keeps a reference the package forbids.
+  qemu-user =
+    if prev.stdenv.hostPlatform.isStatic
+    then
+      (prev.qemu-user.override { gnutls = null; }).overrideAttrs
+        (old: {
+          configureFlags = final.lib.remove "--enable-gnutls" old.configureFlags ++ [ "--disable-gnutls" ];
+        })
+    else prev.qemu-user;
+
   # Ignore stale Avahi pidfiles when resolvconf refreshes static DNS at boot.
   openresolv = prev.openresolv.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
