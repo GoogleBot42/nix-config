@@ -91,6 +91,44 @@ in
             '';
           };
 
+          usbDevices = mkOption {
+            type = types.attrsOf (types.submodule {
+              options = {
+                vendorId = mkOption {
+                  type = types.strMatching "[0-9a-f]{4}";
+                  example = "04e8";
+                  description = "USB vendor id of the device, four lowercase hex digits.";
+                };
+                productId = mkOption {
+                  type = types.nullOr (types.strMatching "[0-9a-f]{4}");
+                  default = null;
+                  description = ''
+                    USB product id, four lowercase hex digits. Null matches
+                    every product of the vendor, which is what a phone needs:
+                    its product id changes with its USB mode.
+                  '';
+                };
+                mode = mkOption {
+                  type = types.strMatching "0[0-7]{3}";
+                  default = "0666";
+                  description = ''
+                    Mode of the device node inside the workspace. The node is
+                    owned by the workspace's root, so the default lets its
+                    unprivileged user open the device.
+                  '';
+                };
+              };
+            });
+            default = { };
+            description = ''
+              Host USB devices passed through to the workspace as Incus `usb`
+              devices, keyed by device name. Hotplug-aware: the workspace
+              starts without the device, and the node appears under
+              /dev/bus/usb when it is plugged in or replugged. Only supported
+              for Incus workspaces.
+            '';
+          };
+
           extraMounts = mkOption {
             type = types.attrsOf (types.submodule {
               options = {
@@ -157,6 +195,10 @@ in
         {
           assertion = !ws.nesting || ws.type == "incus";
           message = ''sandboxed-workspace.workspaces.${name}: nesting is only supported for type = "incus" (got "${ws.type}").'';
+        }
+        {
+          assertion = ws.usbDevices == { } || ws.type == "incus";
+          message = ''sandboxed-workspace.workspaces.${name}: usbDevices is only supported for type = "incus" (got "${ws.type}").'';
         }
       ])
       cfg.workspaces);

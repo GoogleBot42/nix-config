@@ -26,6 +26,10 @@ in
       type = "incus";
       autoStart = true;
       passHostGpu = true;
+      # The kiln lab phone (Samsung Galaxy S20+), for the nightly benchmark's
+      # phone lanes and the agents' adb. By vendor only: the product id
+      # changes with the phone's USB mode.
+      usbDevices.lab-phone.vendorId = "04e8";
       config = ./workspaces/test-container.nix;
       ip = "192.168.83.90";
       hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL0SNSy/MdW38NqKzLr1SG8WKrs8XkrqibacaJtJPzgW";

@@ -88,7 +88,9 @@ let
           incus config device add ${containerName} gpu gpu
         ''}${lib.concatStrings (lib.mapAttrsToList (mountName: m: ''
           incus config device add ${containerName} ${mountName} disk source=${m.hostPath} path=${m.containerPath} shift=${lib.boolToString m.shift}
-        '') ws.extraMounts)}
+        '') ws.extraMounts)}${lib.concatStrings (lib.mapAttrsToList (deviceName: d: ''
+          incus config device add ${containerName} ${deviceName} usb vendorid=${d.vendorId} ${lib.optionalString (d.productId != null) "productid=${d.productId} "}mode=${d.mode}
+        '') ws.usbDevices)}
       '';
     in
     {

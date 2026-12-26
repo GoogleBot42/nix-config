@@ -31,16 +31,6 @@ in
     # Add packages here
   ];
 
-  # The lab phones (Samsung, vendor 04e8, the kiln lab phone since
-  # 2026-10-04; Google, vendor 18d1) readable by the benchmark and the agents
-  # without a doas chmod after every replug. If udev does not act on
-  # passthrough nodes inside the container, the same rule belongs on the
-  # host.
-  services.udev.extraRules = ''
-    SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", MODE="0666"
-    SUBSYSTEM=="usb", ATTR{idVendor}=="04e8", MODE="0666"
-  '';
-
   systemd.services.kiln-nightly-bench = {
     description = "kiln nightly benchmark (desktop GPU lane and phone lane, pushed to the metrics store)";
     path = with pkgs; [ nix git bash coreutils util-linux gnugrep gawk openssh ];
