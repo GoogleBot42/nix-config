@@ -66,6 +66,8 @@
   services.nginx = {
     enable = true;
     openFirewall = false; # All nginx services are internal
+    # Container names resolve through the static /etc/hosts entries of pia-vpn.
+    checkConfig.skips = [ "stale_dns_cache" ];
     virtualHosts =
       let
         mkHost = external: locations:

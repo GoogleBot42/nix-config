@@ -56,6 +56,12 @@ in
       config.services.nextcloud.home
     ];
 
+    # The module's `return` directives, which nginx runs before allow/deny and
+    # auth_request, are fixed redirects that disclose nothing. The skip covers
+    # the whole machine: do not serve content with `return` from a protected
+    # virtual host.
+    services.nginx.checkConfig.skips = [ "return_bypasses_allow_deny" ];
+
     services.nginx.virtualHosts.${config.services.nextcloud.hostName} = {
       enableACME = lib.mkDefault true;
       forceSSL = true;

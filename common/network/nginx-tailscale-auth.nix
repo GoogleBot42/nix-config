@@ -143,6 +143,10 @@ in
       services.tailscaleAuth.enable = true;
       services.nginx.enable = true;
 
+      # The auth subrequest sets every header the daemon reads and must not
+      # inherit the proxied application's.
+      services.nginx.checkConfig.skips = [ "proxy_set_header_redefinition" ];
+
       services.nginx.virtualHosts = genAttrs cfg.virtualHosts (_: {
         tailscaleAuth.enable = true;
       });

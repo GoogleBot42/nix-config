@@ -72,6 +72,15 @@ in
       recommendedOptimisation = true;
       recommendedProxySettings = true;
       recommendedTlsSettings = true;
+
+      # The nixpkgs default, stated because any other definition of this list
+      # (Frigate's module has one) replaces the default instead of adding to it.
+      checkConfig.skips = [
+        "default_server_flag"
+        "try_files_is_evil_too"
+        "proxy_buffering_off"
+        "ssl_ecdh_curve"
+      ];
     };
 
     services.nginx.openFirewall = lib.mkDefault true;
