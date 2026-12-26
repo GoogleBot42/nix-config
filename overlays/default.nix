@@ -100,6 +100,82 @@ final: prev:
     ];
   });
 
+  # The Vulkan backend's build downloads Shaderc unless given the sources.
+  # Ollama passes GGML_* cache entries on to its nested llama.cpp build.
+  ggml-vulkan-shaderc-sources = final.callPackage ../pkgs/ggml-vulkan-shaderc-sources { };
+  ollama-vulkan = prev.ollama-vulkan.overrideAttrs (old: {
+    # Shaderc's configure step looks for Python
+    nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ final.python3 ];
+    cmakeFlags = (old.cmakeFlags or [ ]) ++ [
+      (final.lib.cmakeFeature "GGML_VULKAN_SHADERC_SOURCE_DIR" "${final.ggml-vulkan-shaderc-sources}")
+    ];
+  });
+
+  # electron-forge unpacks Electron with yauzl 2, which never finishes on Node
+  # 26: the process exits successfully with nothing packaged. Only the build
+  # uses this Node. Drop once Logseq's static/yarn.lock has yauzl 3.
+  logseq-og = prev.logseq-og.override { nodejs-slim = final.nodejs-slim_24; };
+
+  # Two upstream commits that nixpkgs master carries: configure's check for
+  # -fconstant-string-class fails without them. Drop when the pin has them
+  # (the patches then fail as already applied).
+  gnustep-base = prev.gnustep-base.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [
+      (final.fetchpatch {
+        url = "https://github.com/gnustep/libs-base/commit/bace6f54fd5fb882cb3adc79c87cc82d5c6d9c70.patch";
+        hash = "sha256-+dYOpMulyB2A4O2yILrE0EhrerEmhmN1jY4xwgdxcYo=";
+      })
+      (final.fetchpatch {
+        url = "https://github.com/gnustep/libs-base/commit/4a61eee44f537e5f83f68d447c29a6e5b6e40fdc.patch";
+        hash = "sha256-f3v4JxHnUnIoyfecXx4B051OKyWXLLpHrUZbP9N4WYI=";
+      })
+    ];
+  });
+
+  # Packages whose test suites fail against the pinned pytest, SQLAlchemy and
+  # FastAPI. All of them fail in nixpkgs itself, so nothing that depends on them
+  # is in the upstream cache to be invalidated by this.
+  pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
+    (pyfinal: pyprev:
+      let
+        skipTests = pkg: pkg.overridePythonAttrs { doCheck = false; };
+      in
+      {
+        # pytest-asyncio 0.26 reads a FixtureManager attribute pytest 9.2 renamed
+        aiopyarr = skipTests pyprev.aiopyarr;
+        youtubeaio = skipTests pyprev.youtubeaio;
+        # Refuses to instrument SQLAlchemy 2.1: no database spans, if tracing is ever enabled
+        opentelemetry-instrumentation-sqlalchemy = skipTests pyprev.opentelemetry-instrumentation-sqlalchemy;
+        # Extra spans for mounted sub-applications
+        opentelemetry-instrumentation-fastapi = skipTests pyprev.opentelemetry-instrumentation-fastapi;
+        # chromadb's conftest renames collected tests through a pytest attribute
+        # that is gone. nixpkgs#607414; drop once the pin has it.
+        chromadb = pyprev.chromadb.overridePythonAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/chromadb-pytest-9-nodeid.patch ];
+          disabledTestPaths = map (final.lib.removeSuffix "[single-region]") old.disabledTestPaths;
+        });
+      })
+  ];
+
+  # PlatformIO pins marshmallow 3, whose build requirement excludes the
+  # packaged flit_core 4. Scoped to PlatformIO's own package set, and applied
+  # to whatever python3 it is overridden with, because ESPHome passes its own.
+  platformio-core = final.lib.makeOverridable
+    ({ python3 }: prev.platformio-core.override {
+      python3 = python3 // {
+        override = args: python3.override (args // {
+          packageOverrides = final.lib.composeExtensions args.packageOverrides (_: super: {
+            marshmallow = super.marshmallow.overridePythonAttrs {
+              postPatch = ''
+                substituteInPlace pyproject.toml --replace-fail 'flit_core<4' 'flit_core'
+              '';
+            };
+          });
+        });
+      };
+    })
+    { inherit (prev) python3; };
+
   # Upgrading a filesystem with stripes to the 1.40 format must rebuild the
   # stripe backpointers and LRUs, but 1.40.2 compares the wrong version and
   # skips it. Applies to the kernel module too, which is built from this
