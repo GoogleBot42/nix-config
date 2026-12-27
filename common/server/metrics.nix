@@ -123,6 +123,8 @@ let
 
   # Filesystem usage in percent, per host and mountpoint, filtered to the
   # series above `threshold`; `hosts` (null = every host) narrows it by instance.
+  # The title never names the hosts a rule covers: it heads every notification,
+  # where it would read as the host that is full.
   mkDiskRule = { uid, severity, threshold, hosts }:
     let
       # /nix/store is a bind mount of / on every host, so it would alert twice.
@@ -135,7 +137,7 @@ let
     in
     {
       inherit uid;
-      title = "Filesystem above ${toString threshold}%${lib.optionalString (hosts != null) " (${lib.concatStringsSep ", " hosts})"}";
+      title = "Filesystem above ${toString threshold}%";
       condition = "C";
       data = [
         {
