@@ -5,30 +5,51 @@ set -euo pipefail
 # Nix daemon, which has the cache and its credentials configured already.
 attic login local "$ATTIC_ENDPOINT" "$ATTIC_TOKEN"
 
-# Check flake.
-# deploy-rs uses the conventional top-level `deploy` flake output, which current
-# `nix flake check` still reports as an unknown custom output even though the
-# deploy checks below validate it explicitly. Filter just that one noisy warning
-# so real evaluation warnings still fail the log scan.
-nix flake check --all-systems --print-build-logs --log-format bar-with-logs --show-trace \
-  2> >(grep --text --line-buffered -Fv "warning: unknown flake output 'deploy'" >&2)
-
-# Build every machine toplevel plus the sandboxed-workspace guest systems in a
-# single nix invocation: one evaluator shares work across machines, and
-# --print-out-paths feeds the push step below without a second full
-# evaluation. The deploy-rs checks above already built the toplevels, so this
-# step is mostly path resolution.
+# The equivalent of `nix flake check --all-systems`: evaluate every machine,
+# check and package for all systems, then build the machines and this system's
+# checks. Each item is evaluated by its own short-lived process, because a
+# single `nix flake check` keeps every machine's evaluation in memory (over
+# 20 GB) for as long as the builds run.
 system=$(nix config show system)
-mapfile -t names < <(nix eval .#nixosConfigurations --apply builtins.attrNames --json | jq -r '.[]')
-installables=(".#checks.${system}.workspace-guests")
-for name in "${names[@]}"; do
-  installables+=(".#nixosConfigurations.${name}.config.system.build.toplevel")
+
+# Prints "<output>.<system>.<name>" for every entry of a per-system output.
+list_items() {
+  nix eval --raw ".#$1" --apply "output: with builtins; concatStringsSep \"\n\"
+    (concatMap (system: map (name: \"$1.\${system}.\${name}\") (attrNames output.\${system}))
+      (attrNames output))"
+}
+
+# Plain assignments, so that a failure to list an output stops the script.
+machines=$(nix eval --raw .#nixosConfigurations --apply \
+  'x: with builtins; concatStringsSep "\n" (map (name: "nixosConfigurations.${name}.config.system.build.toplevel") (attrNames x))')
+checks=$(list_items checks)
+packages=$(list_items packages)
+
+to_build=()
+to_push=()
+for item in $machines $checks $packages; do
+  echo "Evaluating $item"
+  drv=$(nix eval --raw --show-trace ".#$item.drvPath")
+  case "$item" in
+    # The workspace guests are pushed with the machines because no machine's
+    # closure contains them.
+    nixosConfigurations.* | "checks.$system.workspace-guests")
+      to_build+=("$drv^*")
+      to_push+=("$drv^*")
+      ;;
+    "checks.$system."*)
+      to_build+=("$drv^*")
+      ;;
+  esac
 done
-roots=$(nix build --no-link --print-out-paths --print-build-logs --log-format bar-with-logs "${installables[@]}")
-echo "Built ${#installables[@]} roots:"
-echo "$roots"
+
+echo "Building ${#to_build[@]} items"
+nix build --no-link --print-build-logs --log-format bar-with-logs "${to_build[@]}"
 
 # Push the full runtime closures. attic skips paths already cached or
 # available upstream; a missing path, however small, forces clients to
 # rebuild its parent derivation.
+roots=$(nix build --no-link --print-out-paths "${to_push[@]}")
+echo "Pushing ${#to_push[@]} roots:"
+echo "$roots"
 echo "$roots" | xargs attic push -j 8 local:nixos

@@ -80,12 +80,11 @@ anywhere, and never work around it by loosening the check.
 ### 5. Run CI's Checks on the CI Builder
 
 Local builds are not enough: CI (`.gitea/scripts/build-and-cache.sh`) also
-runs `nix flake check --all-systems` and builds the `workspace-guests` check,
-and it builds through s0's nix-daemon, whose bcachefs build directory and
-load expose failures fry never sees (32-bit EOVERFLOW on 64-bit inodes,
+evaluates every check and package for all systems and builds every check, and
+it builds through s0's nix-daemon, whose bcachefs build directory and load
+expose failures fry never sees (32-bit EOVERFLOW on 64-bit inodes,
 timing-sensitive test suites). Before reporting done, copy the flake to s0
-and run the script's check and build steps there, detached so an SSH drop
-cannot kill them:
+and run that script there.
 
 s0 has no swap, and running out of memory there takes down the whole machine,
 not just the build. `--max-jobs` and `--cores` do not bound memory: the
@@ -97,13 +96,17 @@ more than 50 GB. Before starting, make sure that:
 - `systemctl show nix-daemon -p MemoryMax` on s0 is not `infinity`. If it is,
   ask the user before running anything there.
 
+Run it detached so an SSH drop cannot kill it, with a stub `attic` first in
+`PATH` so nothing is pushed to the cache:
+
 ```bash
 nix flake archive --to ssh-ng://s0 .
 src=$(nix flake metadata --json . | nix run nixpkgs#jq -- -r .path)
-# on s0 (login shell is fish; write the script locally and scp it):
-#   nix flake check --all-systems --print-build-logs "path:$src"
-#   nix build --no-link "path:$src#checks.x86_64-linux.workspace-guests" \
-#     "path:$src#nixosConfigurations.<each host>.config.system.build.toplevel"
+# on s0 (login shell is fish; write this locally and scp it):
+#   mkdir -p ~/ci-stub; printf '#!/bin/sh\n' > ~/ci-stub/attic; chmod +x ~/ci-stub/attic
+#   cd "$src"
+#   NIX_CONFIG=$'max-jobs = 2\ncores = 6' ATTIC_ENDPOINT=x ATTIC_TOKEN=x \
+#     PATH=~/ci-stub:$PATH bash .gitea/scripts/build-and-cache.sh
 ```
 
 Rerun it on the final commit: the first run usually finds breakage, and the
