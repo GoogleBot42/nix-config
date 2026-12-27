@@ -9,6 +9,9 @@
   # boot
   boot.loader.systemd-boot.enable = true;
   boot.loader.systemd-boot.memtest86.enable = true;
+  # Each generation can put a ~70 MB initrd and a kernel on the 1 GiB ESP, and
+  # kif warns once a filesystem on this host is half full.
+  boot.loader.systemd-boot.configurationLimit = 5;
   boot.initrd.availableKernelModules = [ "xhci_pci" "ahci" "nvme" "usb_storage" "uas" "sd_mod" "rtsx_pci_sdmmc" ];
   boot.initrd.kernelModules = [ "8021q" ]; # VLAN netdevs in initrd (remote LUKS unlock over vlan-main)
   boot.kernelModules = [ "kvm-amd" ];
