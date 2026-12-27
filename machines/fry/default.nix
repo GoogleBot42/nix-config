@@ -2,6 +2,8 @@
 
 let
   hermesWorkspaceIp = config.sandboxed-workspace.workspaces.hermes.ip;
+  testIncusWorkspaceIp = config.sandboxed-workspace.workspaces.test-incus.ip;
+  kilnDuelRelayPort = 7878;
 in
 {
   imports = [
@@ -18,6 +20,15 @@ in
 
   # Upstream interface for sandbox networking (NAT)
   networking.sandbox.upstreamInterface = lib.mkDefault "enp191s0";
+
+  # The Kilnkeeper duel relay runs in the test-incus workspace. A VR headset on
+  # the LAN speaks plain ws:// to it; browsers on Tailscale go through nginx.
+  # The forward applies only to traffic arriving on the upstream interface.
+  networking.nat.forwardPorts = [{
+    proto = "tcp";
+    sourcePort = kilnDuelRelayPort;
+    destination = "${testIncusWorkspaceIp}:${toString kilnDuelRelayPort}";
+  }];
 
   # Enable sandboxed workspace
   sandboxed-workspace = {
@@ -167,6 +178,7 @@ in
         (mkVirtualHost "hermes.fry.neet.dev" "http://${hermesWorkspaceIp}:9119")
         (mkVirtualHost "hermes-memories.fry.neet.dev" "http://${hermesWorkspaceIp}:9999")
         (mkVirtualHost "hooks.fry.neet.dev" "http://${hermesWorkspaceIp}:8644")
+        (mkVirtualHost "kiln-duel.fry.neet.dev" "http://${testIncusWorkspaceIp}:${toString kilnDuelRelayPort}")
         (mkStreamingVirtualHost "llm.fry.neet.dev" "http://localhost:${toString config.services.llama-cpp.settings.port}")
       ];
   };

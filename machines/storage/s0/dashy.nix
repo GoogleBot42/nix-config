@@ -223,6 +223,15 @@
             statusCheck = true;
             id = "8_836_hermes_memories";
           };
+          kiln-duel = {
+            title = "Kiln Duel Relay";
+            description = "Kilnkeeper two-player WebSocket relay";
+            icon = "fas fa-fire";
+            url = "https://kiln-duel.fry.neet.dev";
+            target = "sametab";
+            statusCheck = false;
+            id = "19_836_kiln_duel";
+          };
           hermes = {
             title = "Hermes";
             description = "Hermes Agent dashboard";
@@ -336,6 +345,7 @@
           servicesItems.ntfy
           servicesItems.hermes-memories
           servicesItems.hermes
+          servicesItems.kiln-duel
           servicesItems.gitea
           servicesItems.element
           servicesItems.nextcloud
