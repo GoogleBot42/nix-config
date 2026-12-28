@@ -21,15 +21,6 @@ in
   # Upstream interface for sandbox networking (NAT)
   networking.sandbox.upstreamInterface = lib.mkDefault "enp191s0";
 
-  # The Kilnkeeper duel relay runs in the test-incus workspace. A VR headset on
-  # the LAN speaks plain ws:// to it; browsers on Tailscale go through nginx.
-  # The forward applies only to traffic arriving on the upstream interface.
-  networking.nat.forwardPorts = [{
-    proto = "tcp";
-    sourcePort = kilnDuelRelayPort;
-    destination = "${testIncusWorkspaceIp}:${toString kilnDuelRelayPort}";
-  }];
-
   # Enable sandboxed workspace
   sandboxed-workspace = {
     enable = true;
