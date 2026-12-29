@@ -4,18 +4,16 @@
 # client mode and publishes its screen and sound to the relay here; the
 # "Phone Screen" entry in Steam plays the relay's stream with mpv.
 #
-# The phone connects to this machine and not the other way round because only
-# this machine has a fixed address: a phone that randomises its MAC address
-# cannot hold a pinned lease.
+# The phone reaches the relay over the tailnet, whose interface the firewall
+# already trusts, so no port is opened on the LAN.
 #
 # Phone side: stream mode RTSP, client mode, RTSP protocol TCP, server address
-# rtsp://zoidberg.lan:8554/phone (machines/leela/networking.nix pins the name),
-# user "phone", password from `make view-secret phone-screen-relay-env.age`.
+# rtsp://zoidberg:8554/phone (the tailnet name), user "phone", password from
+# `make view-secret phone-screen-relay-env.age`.
 
 let
   port = 8554;
   path = "phone";
-  lanInterface = "enp13s0";
 
   player = pkgs.writeShellScript "phone-screen" ''
     exec ${pkgs.mpv}/bin/mpv \
@@ -28,7 +26,7 @@ let
       --no-osc \
       --osd-font-size=40 \
       --script=${./wait-for-stream.lua} \
-      --script-opts=phone-url=rtsp://127.0.0.1:${toString port}/${path},phone-publish=rtsp://zoidberg.lan:${toString port}/${path},phone-inhibit=${pkgs.systemd}/bin/systemd-inhibit
+      --script-opts=phone-url=rtsp://127.0.0.1:${toString port}/${path},phone-publish=rtsp://zoidberg:${toString port}/${path},phone-inhibit=${pkgs.systemd}/bin/systemd-inhibit
   '';
 in
 {
@@ -64,8 +62,6 @@ in
 
   age.secrets.phone-screen-relay-env.file = "${config.inputs.secrets}/phone-screen-relay-env.age";
   systemd.services.mediamtx.serviceConfig.EnvironmentFile = config.age.secrets.phone-screen-relay-env.path;
-
-  networking.firewall.interfaces.${lanInterface}.allowedTCPPorts = [ port ];
 
   steam-tv.shortcuts."Phone Screen" = {
     command = "${player}";
