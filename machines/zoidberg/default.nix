@@ -3,6 +3,7 @@
 {
   imports = [
     ./hardware-configuration.nix
+    ./phone-screen
     ./pico-cec.nix
     ./siri-remote.nix
     ./tv-volume
