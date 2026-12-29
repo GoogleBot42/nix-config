@@ -91,4 +91,8 @@ lib.mapAttrs (_: secret: secret // { publicKeys = lib.unique secret.publicKeys; 
 
   # Pairing key for the LG TV's control API (tv-volume on zoidberg)
   "lg-tv-client-key.age".publicKeys = media-center;
+
+  # Publish password of the phone screen relay on zoidberg, as a MediaMTX
+  # environment file: MTX_AUTHINTERNALUSERS_0_PASS=<password>
+  "phone-screen-relay-env.age".publicKeys = media-center;
 }

@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 # A phone's screen on the TV. The phone runs ScreenStream (F-Droid) in RTSP
 # client mode and publishes its screen and sound to the relay here; the
@@ -9,7 +9,8 @@
 # cannot hold a pinned lease.
 #
 # Phone side: stream mode RTSP, client mode, RTSP protocol TCP, server address
-# rtsp://zoidberg.lan:8554/phone (machines/leela/networking.nix pins the name).
+# rtsp://zoidberg.lan:8554/phone (machines/leela/networking.nix pins the name),
+# user "phone", password from `make view-secret phone-screen-relay-env.age`.
 
 let
   port = 8554;
@@ -43,10 +44,12 @@ in
       webrtc = false;
       srt = false;
       moq = false;
-      # Anything on the LAN may publish; only this machine may watch
+      # Publishing takes the password; only this machine may watch. The
+      # password is not here: the secret sets MTX_AUTHINTERNALUSERS_0_PASS,
+      # which MediaMTX applies to the first entry of this list.
       authInternalUsers = [
         {
-          user = "any";
+          user = "phone";
           permissions = [{ action = "publish"; inherit path; }];
         }
         {
@@ -58,6 +61,9 @@ in
       paths.${path}.source = "publisher";
     };
   };
+
+  age.secrets.phone-screen-relay-env.file = "${config.inputs.secrets}/phone-screen-relay-env.age";
+  systemd.services.mediamtx.serviceConfig.EnvironmentFile = config.age.secrets.phone-screen-relay-env.path;
 
   networking.firewall.interfaces.${lanInterface}.allowedTCPPorts = [ port ];
 
