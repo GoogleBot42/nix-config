@@ -3,6 +3,7 @@
 {
   imports = [
     ./hardware-configuration.nix
+    ./tv-stream.nix
   ];
 
   # don't use remote builders

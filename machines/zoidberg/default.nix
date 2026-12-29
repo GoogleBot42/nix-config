@@ -216,6 +216,13 @@
           icon = "${pkgs.jellyfin-desktop}/share/icons/hicolor/scalable/apps/org.jellyfin.JellyfinDesktop.svg";
           layouts.triton = jellyfinLayout;
         };
+        # Shows a laptop's screen streamed by Sunshine (machines/howl/tv-stream.nix)
+        Moonlight = {
+          command = "${pkgs.moonlight-qt}/bin/moonlight -platform xcb";
+          # Moonlight sizes its own window and goes fullscreen when a stream starts
+          fullscreen = false;
+          icon = papirus "moonlight";
+        };
         FreeTube = {
           command = "${lib.getExe pkgs.freetube} --ozone-platform=x11 --force-device-scale-factor=${toString config.steam-tv.scale}";
           controller = "desktop";
