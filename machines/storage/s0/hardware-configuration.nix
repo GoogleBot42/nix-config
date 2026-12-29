@@ -41,11 +41,14 @@
   boot.zfs.forceImportRoot = false;
   systemd.services.zfs-mount.enable = false;
 
-  # bcachefs verifies checksums only when it reads, so a periodic scrub is
-  # what finds latent damage before the other copy is needed. Monthly like
-  # the ZFS scrub: it reads every block, which on the HDD tier is hours of
-  # spinning. Run `bcachefs scrub /` by hand after anything eventful.
-  services.bcachefs.autoScrub.enable = true;
+  # Off while the pinned bcachefs lacks the fixes for koverstreet/bcachefs-tools
+  # #1321 and #1331: a scrub that finds a bad block while another drive of the
+  # stripe is missing or gives I/O errors can make that block unrepairable. Do
+  # not scrub by hand either. Turn it back on once the pin has both fixes:
+  # bcachefs verifies checksums only when it reads, so a periodic scrub is what
+  # finds latent damage before the other copy is needed. The timer is
+  # persistent, so a missed monthly run starts as soon as it is enabled.
+  services.bcachefs.autoScrub.enable = false;
 
   # luks. The remote-unlock module makes the initrd wait indefinitely for
   # devices (a passphrase can take a while to arrive); a dead member must not
