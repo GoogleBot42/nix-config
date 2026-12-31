@@ -23,6 +23,8 @@ let
       initrd-tailscale-unlock = import ./initrd-tailscale-unlock.nix { inherit pkgs; };
       # s0's own package set: the jobs use packages from this repo's overlay.
       subtitles = import ./subtitles.nix { inherit (self.nixosConfigurations.s0) pkgs; };
+      # kif's own package set: pgs comes from this repo's overlay.
+      pgs-confinement = import ./pgs-confinement.nix { inherit (self.nixosConfigurations.kif) pkgs; };
       tang-unlock = import ./tang-unlock.nix { inherit pkgs; };
       ups-outage = import ./ups-outage.nix { inherit pkgs; };
     }

@@ -17,7 +17,10 @@ buildGoModule rec {
 
   vendorHash = "sha256-sjH/eTCGlHwLmMx+2aKLCxovQANN6eRMt1inEnH/Lbo=";
 
-  patches = [ ./configurable-limits.patch ];
+  patches = [
+    ./configurable-limits.patch
+    ./confine-paths.patch
+  ];
 
   subPackages = [ "cmd/pgs/standalone" ];
 
