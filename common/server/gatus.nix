@@ -156,6 +156,18 @@ in
             alerts = [{ type = "ntfy"; }];
           }
           {
+            # No handshake, so the relay answers 400; nginx answers 502
+            # while the relay is down.
+            name = "kiln relay";
+            group = "kif";
+            url = "https://kiln.neet.dev/ws/kilnkeeper/new";
+            interval = "5m";
+            conditions = [
+              "[STATUS] == 400"
+            ];
+            alerts = [{ type = "ntfy"; }];
+          }
+          {
             name = "Grafana";
             group = "kif";
             url = "https://grafana.kif.neet.dev/api/health";

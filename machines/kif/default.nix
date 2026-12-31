@@ -135,6 +135,13 @@
     };
   };
 
+  # Where two players of a kiln game meet: wss://kiln.neet.dev/ws/<game>/new.
+  services.kiln-relay = {
+    enable = true;
+    host = "kiln.neet.dev";
+    games = [ "kilnkeeper" ];
+  };
+
   # push notifications
   services.ntfy-sh.enable = true;
   services.ntfy-sh.hostname = "ntfy.neet.dev";

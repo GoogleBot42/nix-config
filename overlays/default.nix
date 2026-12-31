@@ -207,6 +207,7 @@ final: prev:
   });
 
   pgs = prev.callPackage ../pkgs/pgs { };
+  kiln-relay = prev.callPackage ../pkgs/kiln-relay { };
 
   # Subtitle generation and synchronisation for the media library.
   subgen = final.callPackage ../pkgs/subgen { };

@@ -16,6 +16,7 @@
     ./ntfy.nix
     ./gatus.nix
     ./pgs.nix
+    ./kiln-relay.nix
     ./metrics.nix
     ./service-inventory.nix
   ];

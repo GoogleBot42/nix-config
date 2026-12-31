@@ -1,0 +1,17 @@
+# The relay built by itself. In kiln the crate takes its version, edition and
+# license from the workspace, which needs kiln's whole toolchain to resolve;
+# the dependencies here are those of kiln's crates/kiln-td-relay/Cargo.toml,
+# and Cargo.lock beside this file pins them.
+[package]
+name = "kiln-td-relay"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+socket2 = "0.6"
+
+# Its own root: kiln's workspace above it is not built here.
+[workspace]
