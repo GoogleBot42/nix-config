@@ -31,6 +31,7 @@ let
 
   keymap = pkgs.writeText "siri-remote-keymap.json" (builtins.toJSON {
     inherit (cfg) buttons commands swipe pointer;
+    wake_command = cfg.wakeCommand;
     circular_scroll = cfg.circularScroll;
   });
 in
@@ -67,6 +68,17 @@ in
         Program and arguments each button runs when it is pressed, as root
         inside the service's sandbox, for what no key does. A button has keys
         or a command, not both.
+      '';
+    };
+
+    wakeCommand = lib.mkOption {
+      type = lib.types.nullOr (lib.types.listOf lib.types.str);
+      default = null;
+      description = ''
+        Program and arguments run, like the commands, when the remote first
+        connects after the machine has slept. The remote connects only when a
+        button is pressed, so this is a person arriving: the press that woke
+        the machine, or the first one since something else woke it.
       '';
     };
 

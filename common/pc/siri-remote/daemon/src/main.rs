@@ -80,6 +80,9 @@ struct Config {
     buttons: BTreeMap<String, Vec<String>>,
     /// Button name -> program and arguments run when the button is pressed.
     commands: BTreeMap<String, Vec<String>>,
+    /// Program and arguments run when the remote first connects after the
+    /// machine has slept.
+    wake_command: Option<Vec<String>>,
     swipe: Option<SwipeConfig>,
     circular_scroll: Option<ScrollConfig>,
     pointer: Option<PointerConfig>,
@@ -130,6 +133,7 @@ struct Keymap {
     swipe: Option<Swipe>,
     /// Bit of the pointer modifier button.
     pointer: Option<u16>,
+    wake_command: Option<Vec<String>>,
     touch: touch::Settings,
 }
 
@@ -171,6 +175,9 @@ fn load_keymap(path: &Path) -> Result<Keymap, String> {
         }
         buttons.push((button_bit(name)?, Action::Command(command.clone())));
     }
+    if config.wake_command.as_ref().is_some_and(|command| command.is_empty()) {
+        return Err("empty wake command".into());
+    }
     let pointer = config.pointer.as_ref().map(|p| button_bit(&p.button)).transpose()?;
     let mut bound = 0;
     for bit in buttons.iter().map(|(bit, _)| *bit).chain(pointer) {
@@ -201,7 +208,7 @@ fn load_keymap(path: &Path) -> Result<Keymap, String> {
         pointer_momentum: config.pointer.as_ref().is_some_and(|p| p.momentum),
     };
 
-    Ok(Keymap { buttons, swipe, pointer, touch })
+    Ok(Keymap { buttons, swipe, pointer, wake_command: config.wake_command, touch })
 }
 
 /// The two uinput devices: a keyboard for the buttons and swipes, a mouse
@@ -558,6 +565,14 @@ fn run_connection(
         .map_err(|e| format!("{}: {e}", node.display()))?;
     enable(&hidraw).map_err(|e| format!("enable: {e}"))?;
     eprintln!("connected: {name} on {}", node.display());
+    // The remote only connects when someone presses a button, so the first
+    // connection after a sleep is a person: the press that woke the machine,
+    // or the first one since something else did.
+    if after_resume {
+        if let Some(command) = &keymap.wake_command {
+            run_command(command);
+        }
+    }
 
     let mut session = Session {
         keymap,

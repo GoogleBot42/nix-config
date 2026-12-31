@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 # The Apple TV Siri Remote drives the Steam session: the clickpad and swipes
 # move the focus, circling the pad scrolls, and holding the Siri button makes
@@ -47,6 +47,10 @@ in
 
     # Steam does nothing with the mute key. The switch of tv-volume's stand-in
     # control is the TV's mute.
+    # The Bluetooth adapter does not reliably count as what woke the machine
+    # (pico-cec.nix), so the remote arriving is what turns the TV on.
+    wakeCommand = [ (lib.getExe config.tv.turnOn) ];
+
     commands.power = [ "${powerOff}" ];
     commands.mute = [ "${pkgs.alsa-utils}/bin/amixer" "-q" "-D" "hw:HDMI" "sset" "Master" "toggle" ];
     # The sound card for mute, the Pico-CEC's console for power.
@@ -57,8 +61,7 @@ in
 
   # The remote's power button also wakes the machine: a press makes the remote
   # reconnect, and the Bluetooth adapter (MediaTek MT7922, on USB) may wake
-  # the machine for that. Being a USB device, the adapter counts as a person
-  # for tv-wake (pico-cec.nix), so the TV turns on too.
+  # the machine for that. wakeCommand above turns the TV on.
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0e8d", ATTR{idProduct}=="0616", ATTR{power/wakeup}="enabled"
   '';
