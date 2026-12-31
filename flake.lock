@@ -312,6 +312,30 @@
         "type": "github"
       }
     },
+    "kiln": {
+      "inputs": {
+        "flake-utils": [
+          "flake-utils"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "rust-overlay": "rust-overlay"
+      },
+      "locked": {
+        "lastModified": 1798756086,
+        "narHash": "sha256-H39uheJ39WMEIw9cYKF4mVyi8q39/Vx8m0ARbymdF4Y=",
+        "ref": "relay-hardening",
+        "rev": "7b92bbf7a8a17e38195a472d127c10208b063c82",
+        "revCount": 874,
+        "type": "git",
+        "url": "https://git.neet.dev/zuckerberg/kiln"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://git.neet.dev/zuckerberg/kiln"
+      }
+    },
     "microvm": {
       "inputs": {
         "nixpkgs": [
@@ -550,6 +574,7 @@
         "hermes-agent": "hermes-agent",
         "hindsight-nix": "hindsight-nix",
         "home-manager": "home-manager_2",
+        "kiln": "kiln",
         "microvm": "microvm",
         "nix-index-database": "nix-index-database",
         "nixos-hardware": "nixos-hardware",
@@ -558,6 +583,26 @@
         "simple-nixos-mailserver": "simple-nixos-mailserver",
         "steamos-etc": "steamos-etc",
         "systems": "systems_2"
+      }
+    },
+    "rust-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1791013993,
+        "narHash": "sha256-BiFPwFsbFnZH5GfWbQFKYuQNg+67aNQCoRSRNTeJFQc=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "7470661ba2b51156048af08464b82020223dc942",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
       }
     },
     "secrets": {

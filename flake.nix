@@ -115,6 +115,16 @@
     # built, checked, and pushed to the attic cache.
     hindsight-nix.url = "git+https://git.neet.dev/zuckerberg/hindsight-nix";
 
+    # The kiln games; kif runs their relay (services.kiln-relay).
+    kiln = {
+      url = "git+https://git.neet.dev/zuckerberg/kiln";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        flake-utils.follows = "flake-utils";
+        rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
+      };
+    };
+
     # agenix ciphertexts, kept out of this public repo. The recipient rules
     # stay here in secrets/secrets.nix.
     secrets = {
