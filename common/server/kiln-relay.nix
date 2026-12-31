@@ -25,6 +25,12 @@ in
       description = "The games that have rooms: wss://<host>/ws/<game>/new.";
     };
 
+    connections = lib.mkOption {
+      type = lib.types.ints.between 2 900;
+      default = 128;
+      description = "Connections nginx lets through to the relay at once: two for a room in play.";
+    };
+
     port = lib.mkOption {
       type = lib.types.port;
       default = 7878;
@@ -90,10 +96,12 @@ in
     };
 
     services.nginx.appendHttpConfig = ''
-      # One home network is one visitor: an IPv6 address counts by its
-      # first four groups where it has them written out.
+      # A visitor is an IPv4 address, or the first three groups of an IPv6
+      # address where they are written out: whoever holds a network that
+      # size is not kept out by counting addresses anyway. The relay counts
+      # more finely by itself.
       map $remote_addr $kiln_relay_visitor {
-        "~^(?<network>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+:[0-9a-f]+):" $network;
+        "~^(?<network>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+):" $network;
         default $remote_addr;
       }
       limit_conn_zone $kiln_relay_visitor zone=kiln_relay_visitor:1m;
@@ -106,10 +114,13 @@ in
       proxyPass = "http://${address}/";
       proxyWebsockets = true;
       extraConfig = ''
-        # The relay's own limits for one address, and fewer in all than it
-        # has places, so that it is nginx that refuses.
+        # The relay's own limit for one address, so that it is nginx that
+        # refuses.
         limit_conn kiln_relay_visitor 8;
-        limit_conn kiln_relay_all 900;
+        # nginx's sockets are the system's to size: for a connection that
+        # floods, or whose player does not read, some 6 MiB are held before
+        # anything gives. This many connections bound that to under 1 GiB.
+        limit_conn kiln_relay_all ${toString cfg.connections};
         limit_req zone=kiln_relay_arrivals burst=10 nodelay;
         limit_conn_status 429;
         limit_req_status 429;

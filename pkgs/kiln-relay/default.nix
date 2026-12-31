@@ -9,9 +9,9 @@ rustPlatform.buildRustPackage rec {
 
   src = fetchgit {
     url = "https://git.neet.dev/zuckerberg/kiln.git";
-    rev = "f01549fec0027f6fdb8678ac7c8d7407e1ca6949";
+    rev = "3881226656ea71c5a42b09609457b543357ae58f";
     sparseCheckout = [ "crates/kiln-td-relay" ];
-    hash = "sha256-7S28ZF766GDMqrS9nUcEQjdj9RnGOJKqMcX1j0pCjs0=";
+    hash = "sha256-sr1TQfyi99yIE5aT8RKV9SMM8TVvr7e4wY1XCFWGy30=";
   };
   sourceRoot = "${src.name}/crates/kiln-td-relay";
 
