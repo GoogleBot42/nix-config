@@ -1,6 +1,12 @@
 name: Push DigitalOcean DNS
 
 on:
+  push:
+    branches: [master]
+    paths:
+      - dns/*.nix
+      - .gitea/workflows/dns-push.yaml
+      - .gitea/scripts/dns/**
   workflow_dispatch: {}
 
 concurrency:
@@ -20,15 +26,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # Not the pushed commit: a run that waited, or is run again, must not
+          # put back older records.
           ref: master
-
-      - name: Confirm preview/review prerequisite
-        run: |
-          echo "This workflow performs dnscontrol push against DigitalOcean."
-          echo "Run the separate 'Preview DigitalOcean DNS' workflow first and review its dnscontrol preview log before dispatching this workflow."
 
       - name: Render dnscontrol config
         run: bash .gitea/scripts/dns/render-dnscontrol.sh "$DNSCONFIG_PATH"
+
+      - name: Check rendered DNS zones
+        run: bash .gitea/scripts/dns/check-dnsconfig.sh "$DNSCONFIG_PATH"
 
       - name: Write creds.json
         env:

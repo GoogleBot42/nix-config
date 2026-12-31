@@ -6,8 +6,7 @@ description: Change public DNS records for the fleet (DigitalOcean-hosted zones)
 # DNS Change
 
 DNS is Nix data rendered to a `dnscontrol` config and applied to
-DigitalOcean. Nothing applies automatically — live changes always need two
-separate manual Gitea Actions dispatches: preview, then push.
+DigitalOcean. Merging to `master` applies it, with no step in between.
 
 ## 1. Edit the zone data
 
@@ -18,38 +17,28 @@ separate manual Gitea Actions dispatches: preview, then push.
 - Open a PR. `.gitea/workflows/dns-validation.yaml` ("DigitalOcean DNS")
   auto-runs on PRs touching `dns/**` and logs a before/after diff of the
   rendered dnscontrol config — read it before merging.
-- Merge to `master`. This isn't just process: the preview/push workflows
-  below hardcode `ref: master` in their checkout, so they always act on
-  master regardless of what you have checked out locally.
+- That diff compares two rendered configs, not the live zones. A record that
+  exists only in DigitalOcean is deleted by the next push. If live DNS may
+  have drifted, dispatch **"Preview DigitalOcean DNS"**
+  (`.gitea/workflows/dns-preview.yaml`, read-only) before merging: it logs
+  what the current `master` would change, which should be nothing.
 
-## 2. Dispatch the preview workflow
+## 2. Merge
 
-Workflow **"Preview DigitalOcean DNS"**
-(`.gitea/workflows/dns-preview.yaml`), a no-input `workflow_dispatch`. It
-renders `dns/zones.nix`, builds creds from the `DIGITALOCEAN_TOKEN` Gitea
-Actions secret, and runs `dnscontrol preview` (read-only). Dispatch from the
-Gitea web UI (Actions tab → workflow → "Run workflow" on `master`) or the
-Actions REST API — see the `git-forges` skill for token/auth mechanics
-(`tea` itself has no Actions support). UNVALIDATED — verify on first use:
-the exact API dispatch call (`POST .../actions/workflows/dns-preview.yaml/dispatches`,
-body `{"ref":"master"}`) was not exercised this session.
+**"Push DigitalOcean DNS"** (`.gitea/workflows/dns-push.yaml`) runs on every
+push to `master` that touches `dns/*.nix`, itself or `.gitea/scripts/dns/`. It
+renders `master`, repeats the checks of the pull request and runs
+`dnscontrol push`. Read its log for the CREATE/MODIFY/DELETE lines.
 
-## 3. Read the preview diff
+## 3. Applying by hand
 
-Open the run's log and read the `dnscontrol preview` CREATE/MODIFY/DELETE
-summary carefully. Do not push if anything unexpected shows up (wrong zone,
-unintended delete, stray TTL change).
+To apply `master` again without a commit, dispatch the preview, read it, then
+dispatch the push: from the Gitea web UI (Actions tab → workflow → "Run
+workflow" on `master`) or with
+`POST .../actions/workflows/dns-preview.yaml/dispatches` and the body
+`{"ref":"master"}`, which answers 204. `tea` has no Actions support.
 
-## 4. Dispatch the push workflow
-
-Workflow **"Push DigitalOcean DNS"** (`.gitea/workflows/dns-push.yaml`),
-same no-input dispatch. It re-renders master and runs `dnscontrol push`,
-actually applying the diff. Corrected from brief: both workflows declare
-`runs-on: nixos-podman`, not `s0`. `s0` is the only machine with the
-`gitea-actions-runner` role, so the `nixos-podman`-labeled runner does physically
-run on s0 — but "s0" never appears in the workflow file or dispatch UI.
-
-## 5. Verify propagation
+## 4. Verify propagation
 
 Don't use local `dig`/`resolvectl` — the local resolver caches stale
 answers. Query DNS-over-HTTPS directly:
@@ -59,7 +48,7 @@ curl -s -H 'accept: application/dns-json' \
   'https://cloudflare-dns.com/dns-query?name=example.neet.dev&type=A'
 ```
 
-## 6. Break-glass: Gitea is down
+## 5. Break-glass: Gitea is down
 
 Render locally (`nix build .#dnscontrolConfig --no-link`, copy the store
 path to `dnsconfig.js`), decrypt agenix secret
