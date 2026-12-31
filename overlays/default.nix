@@ -46,6 +46,16 @@ final: prev:
   });
 
 
+  # 3.17.3 answers Steam's first resize request with the size the window had
+  # before gamescope grew it to the screen, so Steam draws its account picker
+  # at 1280x800 in a corner until someone logs in. The fix is the one commit
+  # 3.17.4 adds.
+  # https://github.com/ValveSoftware/gamescope/issues/2645
+  gamescope = prev.gamescope.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ final.lib.optional (old.version == "3.17.3")
+      ../patches/gamescope-configure-notify-live-geometry.patch;
+  });
+
   # Retry on push failure to work around hyper connection pool race condition.
   # https://github.com/zhaofengli/attic/pull/246
   attic-client = prev.attic-client.overrideAttrs (old: {
