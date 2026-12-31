@@ -52,8 +52,8 @@ try:
     raise SystemExit("a plain request was answered")
 except urllib.error.HTTPError as error:
     assert error.code == 400, error.code
-# Until the room above stands no longer, and nginx has forgotten the knocking.
-time.sleep(32)
+# Until nginx has forgotten the knocking.
+time.sleep(12)
 
 # One address holds 8 connections: nginx refuses the next.
 held = []
@@ -63,12 +63,17 @@ for _ in range(8):
 assert refused("kilnkeeper/new") == 429
 for socket in held:
     socket.close()
+    time.sleep(0.1)
 time.sleep(12)
 
-# The relay itself was told whose connection each was: it gives one address
-# 8 rooms that stand, those just left included, and says `busy` to the next.
+# The relay itself gives one address 8 rooms that stand, those just left
+# included. For the next one the room that has been empty for longest gives way.
+codes = [socket.recv(timeout=5).split()[1] for socket in held]
 with join("kilnkeeper/new") as late:
-    assert late.recv(timeout=5) == "busy", "the relay does not see the visitor's address"
+    assert late.recv(timeout=5).startswith("room ")
+for room, word in ((codes[0], "none"), (codes[7], "wait")):
+    with join(f"kilnkeeper/{room}") as back:
+        assert back.recv(timeout=5) == word, (room, word)
 time.sleep(12)
 
 # And only so often may one address knock.
