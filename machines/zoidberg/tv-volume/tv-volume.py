@@ -8,9 +8,12 @@ sent to the TV, and a change on the TV (its own remote) is written back to the
 control, so the desktop's volume slider is the TV's volume.
 
 The TV is the authority: its level is adopted whenever the connection comes
-up. A session's audio manager writes its saved level into the control when it
-starts, which may be any level at all, so for a while after this program or a
-login session starts, changes to the control are put back instead of sent on.
+up, unless the control was moved while the TV could not be reached and that
+was a moment ago (the TV is still starting after a wake): then that change is
+what the person wants, and it is sent. A session's audio manager writes its
+saved level into the control when it starts, which may be any level at all,
+so for the first seconds of a login session changes to the control are put
+back instead of sent on.
 
 Usage:
     tv-volume run HOST CARD CONTROL KEY_FILE
@@ -28,15 +31,31 @@ import websockets
 
 REGISTRATION = pathlib.Path("@registration@")
 
-# After this program or a login session starts, changes to the control are not
-# a person's: put the TV's level back instead of sending them on.
-STARTUP_GUARD = 45.0
+# For this long after a login session starts, changes to the control are its
+# audio manager's, not a person's: put the TV's level back instead of sending
+# them on. The audio manager writes within a second or two.
+STARTUP_GUARD = 15.0
 # logind keeps one file per login session here; a desktop login has a seat.
 SESSIONS = pathlib.Path("/run/systemd/sessions")
+# A change made while the TV could not be reached is sent once it can be, if
+# it is no older than this: the TV takes up to a minute or so to answer after
+# it is turned on. Older ones are dropped, so a TV turned on much later does
+# not jump to a level somebody set blind.
+PENDING_MAX_AGE = 120.0
 # After a local change the TV reports the intermediate levels it passes
 # through; those must not be written back while the slider is still moving.
 LOCAL_HOLD = 1.5
-RECONNECT_DELAY = 5.0
+RECONNECT_DELAY = 2.0
+
+
+def boottime():
+    """Seconds since boot, counting the time spent asleep."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+def slept():
+    """Seconds spent asleep since boot."""
+    return boottime() - time.monotonic()
 
 
 def log(*words):
@@ -121,50 +140,78 @@ class Control:
 
 
 class Guard:
-    """The periods in which a change to the control is not a person's."""
-
-    def __init__(self):
-        self.until = time.monotonic() + STARTUP_GUARD
-        self.sessions = self.current_sessions()
+    """The first seconds of a login session, in which a change to the control
+    is its audio manager's and not a person's."""
 
     @staticmethod
-    def current_sessions():
-        """Sessions on a seat: desktop logins, not SSH or service sessions."""
-        sessions = set()
+    def session_starts():
+        """When each session on a seat (a desktop login, not SSH or a service
+        session) started, on the monotonic clock."""
+        starts = []
         try:
             for entry in SESSIONS.iterdir():
-                if entry.name.isdigit() and "\nSEAT=" in entry.read_text():
-                    sessions.add(entry.name)
-        except OSError:
+                if not entry.name.isdigit():
+                    continue
+                fields = dict(line.split("=", 1) for line in entry.read_text().splitlines() if "=" in line)
+                if "SEAT" in fields:
+                    # logind records the start in microseconds
+                    starts.append(int(fields["MONOTONIC"]) / 1e6)
+        except (OSError, ValueError, KeyError):
             pass
-        return sessions
+        return starts
 
     def active(self):
-        sessions = self.current_sessions()
-        if sessions - self.sessions:
-            log("a login session started: the TV's level wins for a while")
-            self.until = time.monotonic() + STARTUP_GUARD
-        self.sessions = sessions
-        return time.monotonic() < self.until
+        now = time.monotonic()
+        return any(0 <= now - start < STARTUP_GUARD for start in self.session_starts())
+
+
+class Pending:
+    """A change a person made to the control that the TV has not been told."""
+
+    def __init__(self):
+        self.at = None
+
+    def note(self):
+        self.at = boottime()
+
+    def take(self):
+        """Whether there is one recent enough to send; forgets it either way."""
+        at, self.at = self.at, None
+        return at is not None and boottime() - at <= PENDING_MAX_AGE
 
 
 class Bridge:
-    def __init__(self, tv, control, guard):
+    """Keeps the control and the TV in step over one connection."""
+
+    def __init__(self, tv, control, guard, pending):
         self.tv = tv
         self.control = control
         self.tv_state = None
         self.guard = guard
+        self.pending = pending
         self.hold_until = 0.0
         self.changed = asyncio.Event()
+        self.slept = slept()
+
+    def asleep_since_connect(self):
+        """The TV drops its connections when the machine sleeps, and nothing
+        says so until a ping goes unanswered: what is sent in that time is
+        lost."""
+        return slept() - self.slept > 1
 
     def control_changed(self):
         """The control moved: the slider, a media key, or our own write."""
         state = self.control.read()
-        if self.tv_state is None or state == self.tv_state:
+        if state == self.tv_state:
             return
         if self.guard.active():
-            log(f"startup: control went to {state}, putting the TV's {self.tv_state} back")
-            self.control.write(*self.tv_state)
+            if self.tv_state is not None:
+                log(f"session start: control went to {state}, putting the TV's {self.tv_state} back")
+                self.control.write(*self.tv_state)
+            return
+        if self.tv_state is None:
+            # not known yet what the TV is at: sent once it has said
+            self.pending.note()
             return
         self.hold_until = time.monotonic() + LOCAL_HOLD
         self.changed.set()
@@ -174,9 +221,10 @@ class Bridge:
         while True:
             await self.changed.wait()
             self.changed.clear()
+            if self.asleep_since_connect():
+                self.pending.note()
+                raise ConnectionError("the machine slept")
             volume, muted = self.control.read()
-            if self.tv_state is None:
-                continue
             if volume != self.tv_state[0]:
                 log(f"control -> TV: volume {volume}")
                 await self.tv.send("request", "ssap://audio/setVolume", {"volume": volume})
@@ -189,8 +237,8 @@ class Bridge:
         """Once the slider has rested, whatever the TV says is the level."""
         while True:
             await asyncio.sleep(0.5)
-            # also notices a new login session before its audio manager writes
-            self.guard.active()
+            if self.asleep_since_connect():
+                raise ConnectionError("the machine slept")
             if self.tv_state and time.monotonic() >= self.hold_until and not self.changed.is_set():
                 if self.control.read() != self.tv_state:
                     log(f"TV -> control: {self.tv_state}")
@@ -200,27 +248,52 @@ class Bridge:
         await self.tv.send("subscribe", "ssap://audio/getVolume")
         async for raw in self.tv.socket:
             state = volume_status(json.loads(raw).get("payload", {}))
-            if state is not None:
-                self.tv_state = state
+            if state is None:
+                continue
+            first = self.tv_state is None
+            self.tv_state = state
+            if first and self.pending.take() and self.control.read() != state:
+                log(f"sending on the change made while the TV was away (it is at {state})")
+                self.hold_until = time.monotonic() + LOCAL_HOLD
+                self.changed.set()
         raise ConnectionError("the TV closed the connection")
 
     async def run(self):
-        loop = asyncio.get_running_loop()
-        loop.add_reader(self.control.fileno(), self.control_changed)
-        try:
-            async with asyncio.TaskGroup() as tasks:
-                tasks.create_task(self.listen())
-                tasks.create_task(self.push())
-                tasks.create_task(self.settle())
-                # listen() fails when the TV goes away; that ends the group
-        finally:
-            loop.remove_reader(self.control.fileno())
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(self.listen())
+            tasks.create_task(self.push())
+            tasks.create_task(self.settle())
+            # listen() fails when the TV goes away; that ends the group
+
+
+class Watch:
+    """Follows the control for the life of the program, connected or not."""
+
+    def __init__(self, control, guard, pending):
+        self.control = control
+        self.guard = guard
+        self.pending = pending
+        self.bridge = None
+        self.last = control.read()
+
+    def control_changed(self):
+        if self.bridge:
+            self.bridge.control_changed()
+            self.last = self.control.read()
+            return
+        state = self.control.read()
+        if state != self.last and not self.guard.active():
+            self.pending.note()
+        self.last = state
 
 
 async def run(host, card, name, key_file):
     key = pathlib.Path(key_file).read_text().strip()
     control = Control(card, name)
     guard = Guard()
+    pending = Pending()
+    watch = Watch(control, guard, pending)
+    asyncio.get_running_loop().add_reader(control.fileno(), watch.control_changed)
     connected = False
     while True:
         tv = Tv(host)
@@ -228,14 +301,16 @@ async def run(host, card, name, key_file):
             await tv.connect(key)
             log("connected to the TV")
             connected = True
-            bridge = Bridge(tv, control, guard)
-            await bridge.run()
+            watch.bridge = Bridge(tv, control, guard, pending)
+            await watch.bridge.run()
         except* (OSError, TimeoutError, websockets.WebSocketException) as errors:
             # a TV that is off or asleep is the normal case: say so once
             if connected:
                 log("lost the TV:", "; ".join(str(e) or type(e).__name__ for e in errors.exceptions))
             connected = False
         finally:
+            watch.bridge = None
+            watch.last = control.read()
             await tv.close()
         await asyncio.sleep(RECONNECT_DELAY)
 
