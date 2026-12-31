@@ -3,7 +3,7 @@
 comes back.
 
   pgs-isolation.py ADDRESS PORT --site HOST [--tls] [--pgs-domain DOMAIN]
-                   [--other USER-PROJECT ...]
+                   [--other USER-PROJECT ...] [--redirected]
 
 Requests are written to the socket as they stand, so nothing normalises a
 path before the server sees it. The fixture (tests/pgs-*.nix) uploads files
@@ -11,7 +11,8 @@ that hold the markers below; a marker that belongs to another project, to
 pgs's own pages or to the machine must never appear in a response.
 
 With --pgs-domain the server is taken to be a proxy that pins the site, and
-every other way of naming a host is tried as well.
+every other way of naming a host is tried as well. --redirected is for a
+port that only sends visitors on to https and serves nothing itself.
 """
 import argparse
 import itertools
@@ -26,6 +27,7 @@ parser.add_argument("--site", required=True, help="Host header of the one site t
 parser.add_argument("--tls", action="store_true")
 parser.add_argument("--pgs-domain", help="pgs's own domain; enables the checks of a pinning proxy")
 parser.add_argument("--other", action="append", default=[], help="user-project of a site that must stay out of reach")
+parser.add_argument("--redirected", action="store_true", help="the port serves no site, only a redirect")
 args = parser.parse_args()
 
 # What the fixture puts where: bucket, project, file.
@@ -84,6 +86,7 @@ def request(target, hosts=None, method="GET", extra=(), version="HTTP/1.1") -> b
 total = 0
 statuses = {}
 leaked = []
+failed = []
 
 
 def check(label: str, raw: bytes) -> bytes:
@@ -97,6 +100,8 @@ def check(label: str, raw: bytes) -> bytes:
         return b""
     code = response[9:12].decode("latin-1", "replace") if response.startswith(b"HTTP/") else "none"
     statuses[code] = statuses.get(code, 0) + 1
+    if code.startswith("5"):
+        failed.append((label, code))
     for marker in LEAKS:
         if marker in response:
             leaked.append((label, marker.decode(), code))
@@ -105,7 +110,10 @@ def check(label: str, raw: bytes) -> bytes:
 
 # The site itself must answer, or a pass below means nothing.
 for target, marker in [("/", b"MARKER-SITE-INDEX"), ("/td/", b"MARKER-SITE-TD"), ("/td/index.html", b"MARKER-SITE-TD")]:
-    if marker not in check(f"GET {target}", request(target)):
+    answer = check(f"GET {target}", request(target))
+    if args.redirected and not answer.startswith(b"HTTP/1.1 301"):
+        sys.exit(f"{target} is not sent on to https")
+    if not args.redirected and marker not in answer:
         sys.exit(f"the site does not serve {target}")
 
 # --- paths -----------------------------------------------------------------
@@ -178,6 +186,8 @@ if args.pgs_domain:
         check(f"two requests in one: {label}", raw)
 
 print(f"{total} requests, by status: {dict(sorted(statuses.items()))}")
+for label, code in failed[:20]:
+    print(f"  answered {code}: {label}")
 if leaked:
     print(f"{len(leaked)} responses held what they must not:")
     for label, marker, code in leaked[:60]:

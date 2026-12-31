@@ -304,6 +304,15 @@
             statusCheck = false;
             id = "15_836_pgs";
           };
+          kiln = {
+            title = "kiln";
+            description = "The kiln games, public";
+            icon = "fas fa-gamepad";
+            url = "https://kiln.neet.dev";
+            target = "sametab";
+            statusCheck = false;
+            id = "21_836_kiln";
+          };
           status = {
             title = "Status";
             description = "status.neet.dev";
@@ -352,6 +361,7 @@
           servicesItems.roundcube
           servicesItems.thelounge
           servicesItems.pgs
+          servicesItems.kiln
           servicesItems.status
           servicesItems.grafana
           servicesItems.metrics

@@ -146,6 +146,16 @@ in
             alerts = [{ type = "ntfy"; }];
           }
           {
+            name = "kiln";
+            group = "kif";
+            url = "https://kiln.neet.dev";
+            interval = "5m";
+            conditions = [
+              "[STATUS] == 200"
+            ];
+            alerts = [{ type = "ntfy"; }];
+          }
+          {
             name = "Grafana";
             group = "kif";
             url = "https://grafana.kif.neet.dev/api/health";

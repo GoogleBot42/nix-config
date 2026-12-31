@@ -167,6 +167,7 @@ in
     (mkA "fry" tailscaleIps.fry 3600)
     (mkCNAME "git" absoluteHosts.gitKif 300)
     (mkCNAME "irc" absoluteHosts.ircKif 300)
+    (mkCNAME "kiln" absoluteHosts.kif 300)
     (mkTXT "krs._domainkey" dkim."neet.dev".krs 3600)
     (mkA "mail" publicIps.kif 30)
     (mkTXT "mail._domainkey" dkim."neet.dev".mail 3600)

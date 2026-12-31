@@ -38,6 +38,58 @@ let
   '';
   wildcardHosts = [ "" "0.0.0.0" "::" "[::]" ];
   initUserUnit = lib.optional (cfg.initialUsers != { }) "pgs-init-users.service";
+
+  # The path to a file on a static site is made of unreserved URL characters
+  # and slashes, and never climbs out with "..". Anything else — any "%", so
+  # every percent-encoded byte, a backslash, a control character, a space — is
+  # not a path to a file here, and nginx answers it before pgs can decode it
+  # and act on what it decodes. Both lines are needed: the first passes "/../"
+  # (its characters are all allowed), the second stops it. The query is left
+  # alone, since pgs does not route on it (USE_IMGPROXY is off) and a link may
+  # carry an encoded URL there.
+  confinePath = ''
+    if ($request_uri !~ "^/[A-Za-z0-9/._~-]*(\?|\z)") {
+      return 404;
+    }
+    if ($request_uri ~ "^[^?]*/\.\.(/|\?|\z)") {
+      return 404;
+    }
+  '';
+
+  # One project, served to the internet under a name of its own. The Host that
+  # reaches pgs is fixed here, so no request chooses which site answers, and
+  # only reading is let through.
+  mkPublicSite = host: site: {
+    useACMEHost = site.useACMEHost;
+    enableACME = lib.mkDefault (site.useACMEHost == null);
+    forceSSL = true;
+    extraConfig = confinePath;
+    locations."/" = {
+      proxyPass = "http://127.0.0.1:${toString cfg.webPort}";
+      # They would pass the Host the visitor sent.
+      recommendedProxySettings = false;
+      extraConfig = ''
+        limit_except GET {
+          deny all;
+        }
+        proxy_http_version 1.1;
+        proxy_set_header Host ${site.user}-${site.project}.${cfg.domain};
+        proxy_set_header Connection "";
+        proxy_set_header Upgrade "";
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Forwarded-Server "";
+        proxy_set_header X-Host "";
+        proxy_set_header X-Original-Host "";
+        proxy_set_header X-HTTP-Host-Override "";
+        proxy_set_header X-Original-URL "";
+        proxy_set_header X-Rewrite-URL "";
+      '';
+    };
+  };
 in
 {
   options.services.pgs = {
@@ -116,6 +168,33 @@ in
       default = { };
       example = lib.literalExpression ''{ jeremy = [ "ssh-ed25519 AAAA..." ]; }'';
       description = "Initial pgs users and public keys to register on service start. They may upload. Existing keys are ignored.";
+    };
+
+    publicSites = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule {
+        options = {
+          user = lib.mkOption {
+            type = lib.types.str;
+            description = "The pgs user the project belongs to.";
+          };
+          project = lib.mkOption {
+            type = lib.types.str;
+            description = "The project to serve.";
+          };
+          useACMEHost = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "Wildcard ACME certificate to reuse; a certificate of the site's own when null.";
+          };
+        };
+      });
+      default = { };
+      example = lib.literalExpression ''{ "www.example.com" = { user = "jeremy"; project = "www"; }; }'';
+      description = ''
+        Projects served to the internet, each under the host name it is listed
+        by. Everything else on this pgs stays where services.pgs.nginx puts it:
+        a public site's virtual host reaches the one project and no other.
+      '';
     };
 
     nginx = {
@@ -212,22 +291,28 @@ in
       };
     };
 
-    services.nginx = lib.mkIf cfg.nginx.enable {
-      enable = true;
-      virtualHosts = {
-        ${cfg.domain} = {
-          tailscaleOnly = cfg.nginx.tailscaleOnly;
-          useACMEHost = cfg.nginx.useACMEHost;
-          forceSSL = true;
-          locations."/".proxyPass = "http://127.0.0.1:${toString cfg.webPort}";
+    services.nginx = lib.mkMerge [
+      (lib.mkIf cfg.nginx.enable {
+        enable = true;
+        virtualHosts = {
+          ${cfg.domain} = {
+            tailscaleOnly = cfg.nginx.tailscaleOnly;
+            useACMEHost = cfg.nginx.useACMEHost;
+            forceSSL = true;
+            locations."/".proxyPass = "http://127.0.0.1:${toString cfg.webPort}";
+          };
+          "*.${cfg.domain}" = {
+            tailscaleOnly = cfg.nginx.tailscaleOnly;
+            useACMEHost = cfg.nginx.useACMEHost;
+            forceSSL = true;
+            locations."/".proxyPass = "http://127.0.0.1:${toString cfg.webPort}";
+          };
         };
-        "*.${cfg.domain}" = {
-          tailscaleOnly = cfg.nginx.tailscaleOnly;
-          useACMEHost = cfg.nginx.useACMEHost;
-          forceSSL = true;
-          locations."/".proxyPass = "http://127.0.0.1:${toString cfg.webPort}";
-        };
-      };
-    };
+      })
+      (lib.mkIf (cfg.publicSites != { }) {
+        enable = true;
+        virtualHosts = lib.mapAttrs mkPublicSite cfg.publicSites;
+      })
+    ];
   };
 }

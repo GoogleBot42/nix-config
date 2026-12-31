@@ -123,6 +123,13 @@
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMR32OsK8nVYi7GruL6J4JszDzb+nrBwEBYBhrRIdyx7"
     ];
     nginx.enable = true;
+    # The kiln games, for everybody. Only kiln's deploy workflow on Gitea
+    # holds the key of this user.
+    publicSites."kiln.neet.dev" = {
+      user = "kiln";
+      project = "www";
+      useACMEHost = "neet.dev";
+    };
   };
 
   # push notifications

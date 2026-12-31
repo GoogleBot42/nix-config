@@ -26,6 +26,7 @@ let
       # kif's own package set: pgs comes from this repo's overlay.
       pgs-confinement = import ./pgs-confinement.nix { inherit (self.nixosConfigurations.kif) pkgs; };
       pgs-uploads = import ./pgs-uploads.nix { inherit (self.nixosConfigurations.kif) pkgs; };
+      pgs-public-site = import ./pgs-public-site.nix { inherit (self.nixosConfigurations.kif) pkgs; };
       tang-unlock = import ./tang-unlock.nix { inherit pkgs; };
       ups-outage = import ./ups-outage.nix { inherit pkgs; };
     }
