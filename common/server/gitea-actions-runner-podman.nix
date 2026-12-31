@@ -54,7 +54,12 @@ let
       openssh
       xz
       zstd
-    ]) ++ [ runnerNixConf ] ++ binfmtInterpreterRoots;
+    ]) ++ [
+      runnerNixConf
+      # OpenSSH resolves the process UID, not the USER environment variable.
+      (pkgs.writeTextDir "etc/passwd" "root:x:0:0:root:/root:/bin/bash\n")
+      (pkgs.writeTextDir "etc/group" "root:x:0:\n")
+    ] ++ binfmtInterpreterRoots;
   };
 
   runnerImage = pkgs.dockerTools.buildImageWithNixDb {
