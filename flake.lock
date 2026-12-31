@@ -323,11 +323,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1798757001,
-        "narHash": "sha256-LMC7eCTwTUJBgCfUrxaJAMo6veVAh3wiuiOZ09xRY50=",
-        "ref": "relay-hardening",
-        "rev": "cf3a475703543e7d36fb7e80c71c5ae3735c1d23",
-        "revCount": 875,
+        "lastModified": 1798758362,
+        "narHash": "sha256-mtUCSUCKDFbeiZ5Ihe696SowE33h1S0zyNHD+dPtyVs=",
+        "ref": "refs/heads/master",
+        "rev": "42e145c5e50ad1119abcdcbeee82770f96eaa902",
+        "revCount": 945,
         "type": "git",
         "url": "https://git.neet.dev/zuckerberg/kiln"
       },
