@@ -122,6 +122,9 @@
     initialUsers.bevy_voxel = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMR32OsK8nVYi7GruL6J4JszDzb+nrBwEBYBhrRIdyx7"
     ];
+    initialUsers.kiln = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFkc3tEl1gL/ie2aRlqHCahkdZaVw6JLJ8ooOSGio7sE"
+    ];
     nginx.enable = true;
     # The kiln games, for everybody. Only kiln's deploy workflow on Gitea
     # holds the key of this user.
