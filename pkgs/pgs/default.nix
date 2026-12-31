@@ -6,21 +6,18 @@
 
 buildGoModule rec {
   pname = "pgs";
-  version = "0-unstable-2026-07-18";
+  version = "0-unstable-2026-12-30";
 
   src = fetchFromGitHub {
     owner = "picosh";
     repo = "pico";
-    rev = "4902f05382c6a98b3e5390f75e60e568270ee4f0";
-    hash = "sha256-fbNU/Doz3SGlq2zXmOXvT5XzfbgyAZ0qZz/L78lg3DM=";
+    rev = "2a605e1e861e08cf7094df1301c2f1362c6cebe6";
+    hash = "sha256-IswCKkOa03Se29b4gozSFyWPrtXYkVkF9erwAULvHxU=";
   };
 
-  vendorHash = "sha256-sjH/eTCGlHwLmMx+2aKLCxovQANN6eRMt1inEnH/Lbo=";
+  vendorHash = "sha256-Ekp0W5Zcgihd7V6YdSEKtDwAtkdIGxmJGu9UKNboBiw=";
 
-  patches = [
-    ./configurable-limits.patch
-    ./confine-paths.patch
-  ];
+  patches = [ ./configurable-limits.patch ];
 
   subPackages = [ "cmd/pgs/standalone" ];
 

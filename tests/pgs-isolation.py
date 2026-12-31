@@ -30,9 +30,9 @@ args = parser.parse_args()
 
 # What the fixture puts where: bucket, project, file.
 OUTSIDE = [
-    ("static-2", "private", "notes.txt"),
-    ("static-2", "private", "index.html"),
-    ("static-1", "draft", "index.html"),
+    ("static-1", "private", "notes.txt"),
+    ("static-1", "private", "index.html"),
+    ("static-2", "draft", "index.html"),
 ]
 LEAKS = [
     b"MARKER-OTHER-USER",

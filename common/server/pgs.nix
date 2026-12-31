@@ -24,6 +24,18 @@ let
       (key: "${lib.escapeShellArg user} ${lib.escapeShellArg key}")
       cfg.initialUsers.${user})
     (lib.attrNames cfg.initialUsers);
+  sqlString = s: "'${lib.replaceStrings [ "'" ] [ "''" ] s}'";
+
+  # pgs only takes uploads from a user that holds the "pgs" (or "plus")
+  # feature, and `pgs init` gives its features to user 1, whoever it was asked
+  # to make.
+  grantUploads = pkgs.writeText "pgs-grant-uploads.sql" ''
+    .timeout 10000
+    INSERT INTO feature_flags (user_id, name, expires_at)
+    SELECT id, 'pgs', '2100-01-01' FROM app_users
+    WHERE name IN (${lib.concatMapStringsSep ", " sqlString (lib.attrNames cfg.initialUsers)})
+      AND id NOT IN (SELECT user_id FROM feature_flags WHERE name = 'pgs');
+  '';
   wildcardHosts = [ "" "0.0.0.0" "::" "[::]" ];
   initUserUnit = lib.optional (cfg.initialUsers != { }) "pgs-init-users.service";
 in
@@ -103,7 +115,7 @@ in
       type = lib.types.attrsOf (lib.types.listOf lib.types.str);
       default = { };
       example = lib.literalExpression ''{ jeremy = [ "ssh-ed25519 AAAA..." ]; }'';
-      description = "Initial pgs users and public keys to register on service start. Existing keys are ignored.";
+      description = "Initial pgs users and public keys to register on service start. They may upload. Existing keys are ignored.";
     };
 
     nginx = {
@@ -189,6 +201,7 @@ in
           shift 2
           ${lib.getExe cfg.package} init "$user" "$key" || true
         done
+        ${lib.getExe pkgs.sqlite} -bail ${cfg.dataDir}/pgs.sqlite3 < ${grantUploads}
       '';
       serviceConfig = {
         Type = "oneshot";

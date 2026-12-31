@@ -21,8 +21,8 @@ pkgs.testers.runNixOSTest {
 
     # An upload cannot leave its bucket either.
     scp = "scp -P 2222 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i /root/site"
-    machine.execute(f"cd /root/up && {scp} index.html 'site@127.0.0.1:/www/../../static-2/private/planted.html'")
+    machine.execute(f"cd /root/up && {scp} index.html 'site@127.0.0.1:/www/../../static-1/private/planted.html'")
     machine.execute(f"cd /root/up && {scp} index.html 'site@127.0.0.1:/../../planted.html'")
-    machine.succeed("test -z \"$(find /var/lib/pgs -name planted.html -not -path '/var/lib/pgs/storage/static-1/*')\"")
+    machine.succeed("test -z \"$(find /var/lib/pgs -name planted.html -not -path '/var/lib/pgs/storage/static-2/*')\"")
   '';
 }
