@@ -419,17 +419,6 @@ in
             alerts = [{ type = "ntfy"; }];
           }
           {
-            # A WebSocket relay run from a development workspace, so no alert.
-            # nginx answers 502 while the relay is down.
-            name = "Kiln Duel Relay";
-            group = "fry";
-            url = "https://kiln-duel.fry.neet.dev";
-            interval = "5m";
-            conditions = [
-              "[STATUS] < 500"
-            ];
-          }
-          {
             name = "llama.cpp";
             group = "fry";
             url = "https://llm.fry.neet.dev/health";
