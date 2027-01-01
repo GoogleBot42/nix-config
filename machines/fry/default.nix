@@ -2,8 +2,6 @@
 
 let
   hermesWorkspaceIp = config.sandboxed-workspace.workspaces.hermes.ip;
-  testIncusWorkspaceIp = config.sandboxed-workspace.workspaces.test-incus.ip;
-  kilnDuelRelayPort = 7878;
 in
 {
   imports = [
@@ -169,7 +167,6 @@ in
         (mkVirtualHost "hermes.fry.neet.dev" "http://${hermesWorkspaceIp}:9119")
         (mkVirtualHost "hermes-memories.fry.neet.dev" "http://${hermesWorkspaceIp}:9999")
         (mkVirtualHost "hooks.fry.neet.dev" "http://${hermesWorkspaceIp}:8644")
-        (mkVirtualHost "kiln-duel.fry.neet.dev" "http://${testIncusWorkspaceIp}:${toString kilnDuelRelayPort}")
         (mkStreamingVirtualHost "llm.fry.neet.dev" "http://localhost:${toString config.services.llama-cpp.settings.port}")
       ];
   };

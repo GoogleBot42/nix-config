@@ -25,29 +25,11 @@ let
   # A dedicated checkout, pulled to origin/master before every run, so the
   # nightly never measures or disturbs an agent's working tree.
   kilnNightlyCheckout = "${kilnHome}/workspace/kiln-nightly";
-  kilnRelayBinary = "${kilnHome}/.local/share/kiln/bin/kiln-td-relay";
 in
 {
   environment.systemPackages = with pkgs; [
     # Add packages here
   ];
-
-  # The binary is installed by kiln's tools/td-relay.sh, which updates it by
-  # stopping the running process and relying on the restart. The condition is
-  # checked only at start, so a first install also needs a `systemctl start`.
-  systemd.services.kiln-td-relay = {
-    description = "Kilnkeeper duel relay (WebSocket, rooms of two)";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "network.target" ];
-    unitConfig.ConditionPathExists = kilnRelayBinary;
-    serviceConfig = {
-      ExecStart = "${kilnRelayBinary} 0.0.0.0:7878";
-      User = kilnUser;
-      Group = "users";
-      Restart = "always";
-      RestartSec = 2;
-    };
-  };
 
   systemd.services.kiln-nightly-bench = {
     description = "kiln nightly benchmark (desktop GPU lane and phone lane, pushed to the metrics store)";
